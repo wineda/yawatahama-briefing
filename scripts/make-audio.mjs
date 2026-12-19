@@ -2,7 +2,12 @@
 // 台本（web/timeline.js）のきっかけに合わせて音を置く。
 //   node scripts/make-audio.mjs [出力先.wav]
 import fs from 'node:fs/promises';
-import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, groundAt } from '../web/timeline.js';
+import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, groundAt } from '../web/timeline.js';
+
+// ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
+const MIX = { bgm: 1.9, sfx: 0.6, scan: 0.45 };
+// 確認用：ONLY=bgm / ONLY=sfx でどちらかだけ書き出す
+const ONLY = process.env.ONLY;
 
 const SR = 48000;
 const N = Math.ceil(DURATION * SR);
@@ -14,8 +19,10 @@ const rand = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imu
 
 // バス：dry（そのまま）と fx（残響をかける）
 const bus = { L: new Float32Array(N), R: new Float32Array(N), fxL: new Float32Array(N), fxR: new Float32Array(N) };
+let G = 1; // いま鳴らしている音の種類の音量（BGM か 効果音か）
 function put(i, v, pan = 0, fx = 0) {
-  if (i < 0 || i >= N) return;
+  if (i < 0 || i >= N || G === 0) return;
+  v *= G;
   const l = v * Math.min(1, 1 - pan), r = v * Math.min(1, 1 + pan);
   bus.L[i] += l; bus.R[i] += r; bus.fxL[i] += l * fx; bus.fxR[i] += r * fx;
 }
@@ -96,6 +103,7 @@ function scanSweep(t, amp = 0.16) {
 }
 
 // ---------- BGM：低いパッド（Am）と鼓動 ----------
+G = ONLY === 'sfx' ? 0 : MIX.bgm;
 {
   const chord = [55, 82.41, 110, 130.81, 164.81]; // A1 E2 A2 C3 E3
   const phases = chord.map(() => [0, 0, 0]);
@@ -115,7 +123,7 @@ function scanSweep(t, amp = 0.16) {
     // ゆっくり開閉するローパス
     const cut = 0.012 + 0.010 * (0.5 + 0.5 * Math.sin(t * 0.5)) + 0.02 * groundAt(t);
     lpL += cut * (vL - lpL); lpR += cut * (vR - lpR);
-    bus.L[i] += lpL * 0.05 * vol; bus.R[i] += lpR * 0.05 * vol;
+    bus.L[i] += lpL * 0.05 * vol * G; bus.R[i] += lpR * 0.05 * vol * G;
   }
   // 鼓動：100BPM。進入から終了まで。地上走査中はハイハットを細かく
   const beat = 60 / 100;
@@ -130,7 +138,8 @@ function scanSweep(t, amp = 0.16) {
 }
 
 // ---------- 効果音（台本のきっかけ） ----------
-boom(0.3, 0.9);
+G = ONLY === 'bgm' ? 0 : MIX.sfx;
+boom(0.3, 0.7);
 whoosh(0.0, 3.0, 120, 1800, 0.18, 0.5);
 for (const p of PHASES) {
   if (p.no === 0) continue;
@@ -138,7 +147,19 @@ for (const p of PHASES) {
   for (let i = 0; i < p.title.length; i++) tick(p.t + i / TYPE_RATE.title, 0.06);
   for (let i = 0; i < p.body.length; i++) if (i % 2 === 0) tick(p.t + TYPE_RATE.bodyDelay + i / TYPE_RATE.body, 0.035);
 }
-for (const [t0] of SCANS) scanSweep(t0);
+{ const g0 = G; G *= MIX.scan; for (const [t0] of SCANS) scanSweep(t0); G = g0; }
+// 本物の写真に切り替わる瞬間：短いノイズ（電波の乱れ）
+function staticBurst(t, d = 0.14, amp = 0.16) {
+  const s = Math.floor(t * SR), n = Math.floor(d * SR);
+  let low = 0, band = 0;
+  for (let i = 0; i < n; i++) {
+    const F = 2 * Math.sin((Math.PI * 3500) / SR), x = rand() * 2 - 1;
+    low += F * band; const high = x - low - 0.5 * band; band += F * high;
+    const gate = rand() < 0.7 ? 1 : 0.2; // ザラついた途切れ
+    put(s + i, band * gate * amp * Math.min(1, i / 100) * (1 - i / n), (rand() - 0.5) * 0.6, 0.1);
+  }
+}
+for (const [t0, d] of REAL_FLASHES) { staticBurst(t0); staticBurst(t0 + d - 0.05, 0.12, 0.12); beep(t0 + 0.12, 523.25, 0.25, 0.06, 0, 0.6); }
 for (const [a] of Object.values(MARKERS)) {
   [0, 0.15, 0.3, 0.45].forEach((d, k) => beep(a + d, 880 * (1 + k * 0.12), 0.05, 0.08, 0.3));
   beep(a + 0.9, 2093, 0.06, 0.12, 0.3); beep(a + 0.98, 2093, 0.12, 0.12, 0.3);

@@ -102,3 +102,21 @@ export const profileAt = (t) => ({ a: window_(t, 22.3, 29.8, 0.5), prog: ramp(t,
 
 // テロップの文字送りの速さ（文字/秒）。効果音のタイプ音もこれに合わせる
 export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4 };
+
+// 一瞬だけ「本物の航空写真」に切り替わる演出 [開始時刻, 長さ]
+export const REAL_FLASHES = [[9.2, 0.75], [12.9, 0.6], [23.3, 0.8]];
+// 写真の見え方（0〜1）。入りはチラつき、出はすっと消える
+export function realAt(t) {
+  for (const [t0, d] of REAL_FLASHES) if (t >= t0 && t < t0 + d) {
+    const lt = t - t0;
+    if (lt < 0.12) return Math.floor(lt * 50) % 2 ? 0.25 : 0.9;
+    return 1 - smooth((lt - (d - 0.15)) / 0.15);
+  }
+  return 0;
+}
+// 画面の乱れ（切替の瞬間に強く）
+export function glitchAt(t) {
+  let g = 0;
+  for (const [t0, d] of REAL_FLASHES) g += Math.exp(-Math.abs(t - t0) * 18) + 0.7 * Math.exp(-Math.abs(t - (t0 + d)) * 22);
+  return Math.min(1, g);
+}

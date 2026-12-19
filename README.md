@@ -29,8 +29,8 @@ npm run audio     # 効果音・BGMだけ生成 → out/audio.wav
 |---|---|
 | `scripts/fetch-data.mjs` | 標高（5m→10mで補完）・建物・道路・航空写真のタイルを取得し、ローカル座標[m]に変換 |
 | `web/geo.js` | 範囲・原点（八幡浜市役所）・地点の座標 |
-| `web/timeline.js` | **台本**：カメラの動き、テロップ、マーカー、強調範囲、写真の濃さ（ここを編集すれば演出が変わります） |
-| `scripts/make-audio.mjs` | 効果音・BGMをプログラムで合成（台本のきっかけに同期。素材のライセンス不要） |
+| `web/timeline.js` | **台本**：カメラの動き、テロップ、マーカー、強調範囲、写真の濃さ、実写に切り替わる瞬間 `REAL_FLASHES`（ここを編集すれば演出が変わります） |
+| `scripts/make-audio.mjs` | 効果音・BGMをプログラムで合成（台本のきっかけに同期。素材のライセンス不要）。音量比は先頭の `MIX` で調整 |
 | `web/main.js` | three.js のシーン（地形・海・建物・道路・発光）とHUDの更新 |
 | `scripts/render.mjs` | ブラウザで1コマずつ描画し、ffmpeg で mp4 に変換 |
 
