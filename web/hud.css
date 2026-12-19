@@ -92,3 +92,16 @@ body { font-family: 'Noto Sans JP', sans-serif; color: var(--cyan); }
 /* 実写に切り替わった瞬間の表示 */
 #realtag { position: absolute; left: 50%; top: calc(110 * var(--u)); transform: translateX(-50%); padding: calc(6 * var(--u)) calc(14 * var(--u)); background: rgba(5, 4, 3, 0.8); border: 1px solid #ff5252; color: #fff; font-size: calc(13 * var(--u)); letter-spacing: 0.1em; opacity: 0; white-space: nowrap; }
 #realtag .mono { color: #ff5252; letter-spacing: 0.25em; }
+
+/* お店の写真に切り替わった瞬間の表示 */
+#recon { position: absolute; inset: 0; opacity: 0; }
+#recon .frame { position: absolute; inset: calc(60 * var(--u)) calc(120 * var(--u)); border: calc(2 * var(--u)) solid var(--cyan); box-shadow: 0 0 calc(14 * var(--u)) rgba(255, 140, 26, 0.7); }
+#recon .cross { position: absolute; left: 50%; top: 50%; width: calc(90 * var(--u)); height: calc(90 * var(--u)); transform: translate(-50%, -50%); border: calc(2 * var(--u)) solid #fff; box-shadow: 0 0 calc(10 * var(--u)) rgba(255, 255, 255, 0.8); }
+#recon .cross::before, #recon .cross::after { content: ''; position: absolute; background: #fff; }
+#recon .cross::before { left: 50%; top: calc(-40 * var(--u)); width: calc(2 * var(--u)); height: calc(170 * var(--u)); transform: translateX(-50%); }
+#recon .cross::after { top: 50%; left: calc(-40 * var(--u)); height: calc(2 * var(--u)); width: calc(170 * var(--u)); transform: translateY(-50%); }
+#recon .info { position: absolute; left: calc(140 * var(--u)); top: calc(80 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); background: rgba(5, 4, 3, 0.82); border-left: calc(3 * var(--u)) solid var(--cyan); color: #fff; }
+#recon .hd { color: var(--cyan); font-size: calc(12 * var(--u)); letter-spacing: 0.25em; }
+#recon-name { font-size: calc(30 * var(--u)); font-weight: 700; letter-spacing: 0.06em; }
+#recon-sub { font-size: calc(11 * var(--u)); opacity: 0.85; }
+#recon-src { font-size: calc(10 * var(--u)); opacity: 0.6; margin-top: calc(2 * var(--u)); }

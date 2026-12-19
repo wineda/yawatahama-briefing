@@ -7,8 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { POIS, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt } from './timeline.js';
+import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -63,6 +63,7 @@ const shared = {
   uPhotoD: { value: photoDetail }, // 港〜新町（z18）
   uGround: { value: 0 },        // 地上走査の度合い
   uReal: { value: 0 },          // 本物の航空写真に切り替える度合い
+  uSpot: { value: new THREE.Vector3() }, // お店（1〜3）の建物を光らせる度合い
   uSeaUv: { value: new THREE.Vector4() }, // 海面用：全域写真のUV = xy + x*z + z*w（m単位の一次近似）
   uSeaUvZ: { value: new THREE.Vector2() },
 };
@@ -171,12 +172,30 @@ const FOG_GLSL = /* glsl */`
 }
 
 // ---------- 建物 ----------
+const polyArea = (pts) => { let a = 0; for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; a += x1 * z2 - x2 * z1; } return Math.abs(a) / 2; };
+const inPoly = ([x, z], pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, zi] = pts[i], [xj, zj] = pts[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+const centroid = (pts) => pts.reduce((a, [x, z]) => [a[0] + x / pts.length, a[1] + z / pts.length], [0, 0]);
+// 地点を含む建物（無ければ 20m 以内で最も近い建物）
+function buildingAt(x, z) {
+  const hit = buildings.filter((b) => b.c !== 3111 && inPoly([x, z], b.p));
+  if (hit.length) return hit;
+  let best = null, bd = 20;
+  for (const b of buildings) { if (b.c === 3111) continue; const [cx, cz] = centroid(b.p), d = Math.hypot(cx - x, cz - z); if (d < bd) { bd = d; best = b; } }
+  return best ? [best] : [];
+}
+// 主要な建物の高さを上書き、お店の建物に番号を付ける
+for (const lm of LANDMARKS) for (const b of buildingAt(poiLocal[lm.poi].x, poiLocal[lm.poi].z)) { b.h = lm.h; b.tag = 10; }
+for (const p of Object.values(poiLocal)) if (p.spot) for (const b of buildingAt(p.x, p.z)) b.tag = p.spot;
+// アーケードの屋根（細長い無壁舎）は箱ではなく、下でアーチ屋根として作る
+const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
+const nearArcade = ([x, z]) => ARCADE.lines.some((ln) => ln.some((a, i) => i > 0 && segDist(x, z, ln[i - 1], a) < 8));
+const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearArcade).length > b.p.length * 0.5;
 {
   let triCount = 0, segCount = 0;
   const prepared = [];
   for (const b of buildings) {
     const pts = b.p;
-    if (pts.length < 3) continue;
+    if (pts.length < 3 || isArcade(b)) continue;
     const v2 = pts.map(([x, z]) => new THREE.Vector2(x, z));
     let tris;
     try { tris = THREE.ShapeUtils.triangulateShape(v2, []); } catch { continue; }
@@ -185,17 +204,19 @@ const FOG_GLSL = /* glsl */`
     base = Math.max(base, 0);
     let area = 0;
     for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; area += x1 * z2 - x2 * z1; }
-    const edges = Math.abs(area) / 2 >= 40 && b.c !== 3111; // 小さな小屋・車庫は輪郭線を省く（ちらつき防止）
-    prepared.push({ pts, tris, base, top: base + b.h, tall: b.h > 10, edges });
+    const edges = (Math.abs(area) / 2 >= 40 && b.c !== 3111) || b.tag; // 小さな小屋・車庫は輪郭線を省く（ちらつき防止）
+    const tall = b.h > 10 || !!b.tag;
+    prepared.push({ pts, tris, base, top: base + b.h, tall, edges, tag: b.tag || 0 });
     triCount += tris.length + pts.length * 2;
-    segCount += edges ? pts.length + (b.h > 10 ? pts.length : 0) : 0;
+    segCount += edges ? pts.length + (tall ? pts.length : 0) : 0;
   }
-  const P = new Float32Array(triCount * 9), A = new Float32Array(triCount * 3);
-  const LP = new Float32Array(segCount * 6), LA = new Float32Array(segCount * 2);
-  let p = 0, l = 0;
-  const put = (x, y, z, a) => { P[p * 3] = x; P[p * 3 + 1] = y; P[p * 3 + 2] = z; A[p] = a; p++; };
-  const seg = (x1, y1, z1, a1, x2, y2, z2, a2) => { LP.set([x1, y1, z1, x2, y2, z2], l * 6); LA[l * 2] = a1; LA[l * 2 + 1] = a2; l++; };
-  for (const { pts, tris, base, top, tall, edges } of prepared) {
+  const P = new Float32Array(triCount * 9), A = new Float32Array(triCount * 3), TG = new Float32Array(triCount * 3);
+  const LP = new Float32Array(segCount * 6), LA = new Float32Array(segCount * 2), LT = new Float32Array(segCount * 2);
+  let p = 0, l = 0, curTag = 0;
+  const put = (x, y, z, a) => { P[p * 3] = x; P[p * 3 + 1] = y; P[p * 3 + 2] = z; A[p] = a; TG[p] = curTag; p++; };
+  const seg = (x1, y1, z1, a1, x2, y2, z2, a2) => { LP.set([x1, y1, z1, x2, y2, z2], l * 6); LA[l * 2] = a1; LA[l * 2 + 1] = a2; LT[l * 2] = LT[l * 2 + 1] = curTag; l++; };
+  for (const { pts, tris, base, top, tall, edges, tag } of prepared) {
+    curTag = tag;
     for (const t of tris) for (const k of t) put(pts[k][0], top, pts[k][1], 1.25);
     for (let i = 0; i < pts.length; i++) {
       const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length];
@@ -206,10 +227,10 @@ const FOG_GLSL = /* glsl */`
       if (tall) seg(x1, base, z1, 0, x1, top, z1, 1);
     }
   }
-  const vs = /* glsl */`attribute float aT; varying float vT; varying vec3 vW; varying float vDepth;
-    void main() { vT = aT; vW = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
-  const fs = (fill) => /* glsl */`varying float vT; varying vec3 vW; varying float vDepth;
-    uniform vec3 uFocus; uniform float uFocusAmt; uniform vec4 uScan;
+  const vs = /* glsl */`attribute float aT; attribute float aTag; varying float vT; varying float vTag; varying vec3 vW; varying float vDepth;
+    void main() { vT = aT; vTag = aTag; vW = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
+  const fs = (fill) => /* glsl */`varying float vT; varying float vTag; varying vec3 vW; varying float vDepth;
+    uniform vec3 uFocus; uniform float uFocusAmt; uniform vec4 uScan; uniform vec3 uSpot; uniform float uTime;
     ${FOG_GLSL}
     void main() {
       ${fill ? 'if (uReal > 0.5) discard;' : ''}
@@ -220,20 +241,67 @@ const FOG_GLSL = /* glsl */`
       float a = ${fill ? 'mix(0.06, 0.16, clamp(vT, 0.0, 1.0)) + roof * 0.10 + near_ * (lineY * 0.35 + lineH * 0.12)' : '0.30 + 0.30 * clamp(vT, 0.0, 1.0)'};
       vec3 col = vec3(1.0, 0.42, 0.06);
       float f = (1.0 - smoothstep(uFocus.y * 0.9, uFocus.y, distance(vW.xz, uFocus.xz))) * uFocusAmt;
-      col = mix(col, vec3(1.0, 0.58, 0.14) * ${fill ? '1.9' : '1.6'}, f);
+      col = mix(col, vec3(1.0, 0.58, 0.14) * ${fill ? '1.3' : '1.6'} * (1.0 - 0.35 * roof), f);
       float d = distance(vW.xz, uScan.xy);
       col += vec3(1.0, 0.92, 0.80) * exp(-pow((d - uScan.z) / 10.0, 2.0)) * uScan.w * 1.5;
+      // お店の建物：捕捉中は白く脈打つ／主要な建物：少し明るく
+      float spot = abs(vTag - 1.0) < 0.5 ? uSpot.x : abs(vTag - 2.0) < 0.5 ? uSpot.y : abs(vTag - 3.0) < 0.5 ? uSpot.z : 0.0;
+      col = mix(col, vec3(1.0, 0.95, 0.85) * ${fill ? '2.6' : '2.0'}, spot * (0.75 + 0.25 * sin(uTime * 14.0)));
+      col *= vTag > 9.0 ? 1.5 : 1.0;
       float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0));
       gl_FragColor = vec4(mix(col * a${fill ? '' : ' * (1.0 - 0.8 * uReal)'}, vec3(0.005, 0.004, 0.003), fog), 1.0);
     }`;
   const fillGeo = new THREE.BufferGeometry();
   fillGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
   fillGeo.setAttribute('aT', new THREE.BufferAttribute(A, 1));
+  fillGeo.setAttribute('aTag', new THREE.BufferAttribute(TG, 1));
   scene.add(new THREE.Mesh(fillGeo, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs(true), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.BufferAttribute(LP, 3));
   lineGeo.setAttribute('aT', new THREE.BufferAttribute(LA, 1));
+  lineGeo.setAttribute('aTag', new THREE.BufferAttribute(LT, 1));
   scene.add(new THREE.LineSegments(lineGeo, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs(false), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+}
+
+// ---------- アーケード（新町商店街のアーチ屋根） ----------
+{
+  const { width: W2, height: AH, rise, rib } = ARCADE, NJ = 8;
+  const fillP = [], lineP = [];
+  for (const ln of ARCADE.lines) {
+    // 中心線を 1m 間隔に分割
+    const pts = [];
+    for (let i = 0; i < ln.length - 1; i++) {
+      const [x1, z1] = ln[i], [x2, z2] = ln[i + 1], L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(L));
+      for (let k = 0; k < n; k++) pts.push([x1 + ((x2 - x1) * k) / n, z1 + ((z2 - z1) * k) / n]);
+    }
+    pts.push(ln[ln.length - 1]);
+    // 断面（左端→右端）の点
+    const section = (i) => {
+      const [x, z] = pts[i], [xa, za] = pts[Math.max(0, i - 1)], [xb, zb] = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = xb - xa, dz = zb - za, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, g = Math.max(0, elevation(x, z));
+      return Array.from({ length: NJ + 1 }, (_, j) => { const u = j / NJ * 2 - 1; return [x + nx * u * W2 / 2, g + AH + rise * (1 - u * u), z + nz * u * W2 / 2, g]; });
+    };
+    let prev = section(0), dist = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const cur = section(i);
+      for (let j = 0; j < NJ; j++) fillP.push(...prev[j].slice(0, 3), ...cur[j].slice(0, 3), ...prev[j + 1].slice(0, 3), ...prev[j + 1].slice(0, 3), ...cur[j].slice(0, 3), ...cur[j + 1].slice(0, 3));
+      for (const j of [0, NJ / 2, NJ]) lineP.push(...prev[j].slice(0, 3), ...cur[j].slice(0, 3)); // 肩と棟の線
+      dist += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (dist >= rib) { // アーチの骨組み＋柱
+        dist = 0;
+        for (let j = 0; j < NJ; j++) lineP.push(...cur[j].slice(0, 3), ...cur[j + 1].slice(0, 3));
+        for (const j of [0, NJ]) lineP.push(cur[j][0], cur[j][3], cur[j][2], ...cur[j].slice(0, 3));
+      }
+      prev = cur;
+    }
+  }
+  const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3)); return g; };
+  const vsA = /* glsl */`varying float vDepth; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
+  const fsA = (a) => /* glsl */`varying float vDepth; uniform float uFog; uniform float uReal;
+    void main() { float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0)); gl_FragColor = vec4(vec3(1.0, 0.55, 0.12) * ${a} * (1.0 - uReal) * (1.0 - fog), 1.0); }`;
+  const opts = { uniforms: shared, vertexShader: vsA, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+  scene.add(new THREE.Mesh(mk(fillP), new THREE.ShaderMaterial({ ...opts, fragmentShader: fsA('0.07'), side: THREE.DoubleSide })));
+  scene.add(new THREE.LineSegments(mk(lineP), new THREE.ShaderMaterial({ ...opts, fragmentShader: fsA('0.85') })));
 }
 
 // ---------- 道路 ----------
@@ -282,6 +350,29 @@ const glitch = new ShaderPass({
       gl_FragColor = vec4(c + vec3(1.0, 0.45, 0.08) * line * 0.35, 1.0);
     }`,
 });
+// お店の真上の航空写真（または data/spots/<名前>.jpg の写真）を画面全体に出す
+const spotList = await fetch('/data/spots/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+const spotPhotos = Object.fromEntries(await Promise.all(Object.entries(poiLocal).filter(([, p]) => p.spot).map(async ([k]) => {
+  return [k, spotList.includes(`${k}.jpg`) ? await loadTex(`/data/spots/${k}.jpg`) : null];
+})));
+const detailUV = (x, z) => { const { lon, lat } = toLonLat(x, z), t = photo.detail; return new THREE.Vector2((lon2tx(lon, t.z) - t.x0) / t.nx, (lat2ty(lat, t.z) - t.y0) / t.ny); };
+const recon = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, tPhoto: { value: photoDetail }, tCustom: { value: null }, uUseCustom: { value: 0 }, uCustomScale: { value: new THREE.Vector2(1, 1) },
+    uCenter: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2() }, uAmt: { value: 0 }, uZoom: { value: 1 } },
+  vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform sampler2D tPhoto; uniform sampler2D tCustom; uniform float uUseCustom; uniform vec2 uCustomScale;
+    uniform vec2 uCenter; uniform vec2 uHalf; uniform float uAmt; uniform float uZoom; varying vec2 vUv;
+    void main() {
+      vec3 base = texture2D(tDiffuse, vUv).rgb;
+      vec2 d = vec2(vUv.x - 0.5, 0.5 - vUv.y) / uZoom;
+      vec3 ph = uUseCustom > 0.5 ? texture2D(tCustom, 0.5 + d * uCustomScale).rgb : texture2D(tPhoto, uCenter + d * 2.0 * uHalf).rgb;
+      ph = mix(vec3(dot(ph, vec3(0.299, 0.587, 0.114))), ph, 0.85) * 1.1;           // 少しだけ色を落とす
+      ph *= 1.0 - 0.55 * smoothstep(0.35, 0.75, length(vUv - 0.5));                 // 周辺を暗く
+      gl_FragColor = vec4(mix(base, ph, uAmt), 1.0);
+    }`,
+});
+composer.addPass(recon);
 composer.addPass(glitch);
 composer.addPass(new OutputPass());
 
@@ -344,7 +435,7 @@ const markerNodes = {};
 for (const [k, p] of Object.entries(poiLocal)) {
   const el = document.createElement('div');
   el.className = 'marker';
-  const ll = `${p.lat.toFixed(4)}N ${p.lon.toFixed(4)}E  EL ${p.y.toFixed(1)}m`;
+  const ll = p.addr ? `${p.addr}  ${p.lat.toFixed(4)}N ${p.lon.toFixed(4)}E` : `${p.lat.toFixed(4)}N ${p.lon.toFixed(4)}E  EL ${p.y.toFixed(1)}m`;
   el.innerHTML = `<div class="box"></div><div class="leader"></div><div class="label"><div class="e">TARGET // ${p.en}</div><div class="n">${p.name}</div><div class="c">${ll}</div></div>`;
   el.style.opacity = 0;
   markerEl.appendChild(el);
@@ -434,6 +525,30 @@ function renderAt(t) {
   glitch.uniforms.uGlitch.value = glitchAt(t);
   glitch.uniforms.uSeed.value = Math.floor(t * 30) % 97;
   document.getElementById('realtag').style.opacity = real > 0.5 ? 1 : 0;
+  // お店の写真に切り替え
+  const rc = reconAt(t);
+  recon.uniforms.uAmt.value = rc.a;
+  if (rc.poi) {
+    const p = poiLocal[rc.poi], c = detailUV(p.x, p.z), ex = detailUV(p.x + 1, p.z), ez = detailUV(p.x, p.z + 1);
+    const halfM = 70; // 画面の横幅の半分[m]
+    recon.uniforms.uCenter.value.copy(c);
+    recon.uniforms.uHalf.value.set((ex.x - c.x) * halfM, (ez.y - c.y) * halfM * (H / W));
+    recon.uniforms.uZoom.value = 1 + 0.6 * rc.p; // ゆっくり寄る
+    const tex = spotPhotos[rc.poi];
+    recon.uniforms.uUseCustom.value = tex ? 1 : 0;
+    if (tex) {
+      recon.uniforms.tCustom.value = tex;
+      const ia = tex.image.width / tex.image.height, sa = W / H; // 画面いっぱいに切り抜く
+      recon.uniforms.uCustomScale.value.set(ia > sa ? sa / ia : 1, ia > sa ? 1 : ia / sa);
+    }
+    $('recon-name').textContent = p.name;
+    $('recon-sub').textContent = `${p.addr} ／ ${p.lat.toFixed(5)}N ${p.lon.toFixed(5)}E`;
+    $('recon-src').textContent = tex ? '写真' : '出典：国土地理院 空中写真';
+  }
+  $('recon').style.opacity = rc.a > 0.5 ? 1 : 0;
+  // お店の建物を光らせる
+  const ms = markersAt(t), sv = (k) => (ms[k] ? ms[k].a * ms[k].lock : 0);
+  shared.uSpot.value.set(sv('london'), sv('maruyama'), sv('eagle'));
   const f = focusAt(t, poiLocal);
   shared.uFocus.value.set(f.x, f.r, f.z); shared.uFocusAmt.value = f.a;
   const s = scanAt(t, poiLocal);
@@ -445,7 +560,7 @@ function renderAt(t) {
 
 // 字形の先読み（日本語フォントは文字ごとに分割読込のため）
 document.getElementById('glyphs').textContent =
-  PHASES.map((p) => p.title + p.body).join('') + Object.values(POIS).map((p) => p.name).join('') + document.querySelector('.hud').textContent;
+  PHASES.map((p) => p.title + p.body).join('') + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
 await document.fonts.ready;
 
 window.DURATION = DURATION;

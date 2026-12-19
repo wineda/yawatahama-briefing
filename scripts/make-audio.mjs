@@ -2,10 +2,10 @@
 // 台本（web/timeline.js）のきっかけに合わせて音を置く。
 //   node scripts/make-audio.mjs [出力先.wav]
 import fs from 'node:fs/promises';
-import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, groundAt } from '../web/timeline.js';
+import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt } from '../web/timeline.js';
 
 // ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
-const MIX = { bgm: 1.9, sfx: 0.6, scan: 0.45 };
+const MIX = { bgm: 2.2, sfx: 0.32, scan: 0.4, type: 0.6 };
 // 確認用：ONLY=bgm / ONLY=sfx でどちらかだけ書き出す
 const ONLY = process.env.ONLY;
 
@@ -127,7 +127,7 @@ G = ONLY === 'sfx' ? 0 : MIX.bgm;
   }
   // 鼓動：100BPM。進入から終了まで。地上走査中はハイハットを細かく
   const beat = 60 / 100;
-  for (let t = 3.5; t < 27; t += beat) {
+  for (let t = 3.5; t < CUES.kickEnd; t += beat) {
     kick(t, 0.4);
     for (let k = 0; k < 4; k++) {
       const ht = t + (k * beat) / 4;
@@ -144,8 +144,8 @@ whoosh(0.0, 3.0, 120, 1800, 0.18, 0.5);
 for (const p of PHASES) {
   if (p.no === 0) continue;
   beep(p.t, 1318.5, 0.09, 0.14, -0.2); beep(p.t + 0.1, 1975.5, 0.14, 0.14, 0.2);
-  for (let i = 0; i < p.title.length; i++) tick(p.t + i / TYPE_RATE.title, 0.06);
-  for (let i = 0; i < p.body.length; i++) if (i % 2 === 0) tick(p.t + TYPE_RATE.bodyDelay + i / TYPE_RATE.body, 0.035);
+  for (let i = 0; i < p.title.length; i++) tick(p.t + i / TYPE_RATE.title, 0.06 * MIX.type);
+  for (let i = 0; i < p.body.length; i++) if (i % 3 === 0) tick(p.t + TYPE_RATE.bodyDelay + i / TYPE_RATE.body, 0.035 * MIX.type);
 }
 { const g0 = G; G *= MIX.scan; for (const [t0] of SCANS) scanSweep(t0); G = g0; }
 // 本物の写真に切り替わる瞬間：短いノイズ（電波の乱れ）
@@ -159,28 +159,28 @@ function staticBurst(t, d = 0.14, amp = 0.16) {
     put(s + i, band * gate * amp * Math.min(1, i / 100) * (1 - i / n), (rand() - 0.5) * 0.6, 0.1);
   }
 }
-for (const [t0, d] of REAL_FLASHES) { staticBurst(t0); staticBurst(t0 + d - 0.05, 0.12, 0.12); beep(t0 + 0.12, 523.25, 0.25, 0.06, 0, 0.6); }
+for (const [t0, d] of [...REAL_FLASHES, ...RECONS]) { staticBurst(t0); staticBurst(t0 + d - 0.05, 0.12, 0.12); beep(t0 + 0.12, 523.25, 0.25, 0.06, 0, 0.6); }
 for (const [a] of Object.values(MARKERS)) {
   [0, 0.15, 0.3, 0.45].forEach((d, k) => beep(a + d, 880 * (1 + k * 0.12), 0.05, 0.08, 0.3));
   beep(a + 0.9, 2093, 0.06, 0.12, 0.3); beep(a + 0.98, 2093, 0.12, 0.12, 0.3);
 }
 // 降下と地上走査：風切り音、建物の脇を抜ける音、上昇
-whoosh(12.4, 2.8, 150, 2500, 0.35, 0.4);
-for (let t = 14.8; t < 19.6; t += 0.42 + rand() * 0.25) whoosh(t, 0.45, 300 + rand() * 300, 1500 + rand() * 1500, 0.22, 0.3);
-whoosh(19.6, 2.2, 200, 3500, 0.3, 0.4);
+whoosh(CUES.descend, 2.8, 150, 2500, 0.35, 0.4);
+for (let t = CUES.groundStart - 0.2; t < CUES.groundEnd; t += 0.42 + rand() * 0.25) whoosh(t, 0.45, 300 + rand() * 300, 1500 + rand() * 1500, 0.22, 0.3);
+whoosh(CUES.groundEnd, 2.2, 200, 3500, 0.3, 0.4);
 {
   let low = 0, band = 0;
-  for (let i = Math.floor(14.2 * SR); i < Math.floor(20.4 * SR); i++) {
+  for (let i = Math.floor((CUES.groundStart - 0.8) * SR); i < Math.floor((CUES.groundEnd + 0.8) * SR); i++) {
     const t = i / SR, g = groundAt(t), F = 2 * Math.sin((Math.PI * 700) / SR);
     low += F * band; const high = rand() * 2 - 1 - low - 0.6 * band; band += F * high;
     put(i, band * 0.12 * g, 0, 0);
   }
 }
 // 断面図の計測音
-for (let t = 22.5; t < 25; t += 0.12) beep(t, 600 + (t - 22.5) * 500, 0.03, 0.04, -0.4, 0.2);
+for (let t = CUES.profile[0]; t < CUES.profile[1]; t += 0.12) beep(t, 600 + (t - CUES.profile[0]) * 500, 0.03, 0.04, -0.4, 0.2);
 // 終了
-boom(27, 0.5, 2.5);
-beep(27.2, 1760, 0.5, 0.1, 0, 0.9);
+boom(CUES.end, 0.5, 2.5);
+beep(CUES.end + 0.2, 1760, 0.5, 0.1, 0, 0.9);
 
 // ---------- 残響（簡易：交差フィードバックの遅延） ----------
 {
@@ -196,7 +196,8 @@ beep(27.2, 1760, 0.5, 0.1, 0, 0.9);
 // ---------- 正規化して WAV 書き出し ----------
 let peak = 0;
 for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(bus.L[i]), Math.abs(bus.R[i]));
-const g = 0.89 / peak;
+const g = process.env.FIXED_GAIN ? +process.env.FIXED_GAIN : 0.89 / peak;
+if (!process.env.FIXED_GAIN) console.log(`正規化ゲイン ${g.toFixed(3)}`);
 const out = Buffer.alloc(44 + N * 4);
 out.write('RIFF', 0); out.writeUInt32LE(36 + N * 4, 4); out.write('WAVE', 8);
 out.write('fmt ', 12); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(2, 22);
