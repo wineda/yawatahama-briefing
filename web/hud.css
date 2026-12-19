@@ -1,0 +1,83 @@
+:root {
+  --cyan: #5ff3ff;
+  --cyan-dim: rgba(95, 243, 255, 0.45);
+  --amber: #ffab3d;
+  --bg: #02060b;
+  --u: calc(var(--h, 720px) / 720); /* 720p を基準に拡大縮小 */
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); overflow: hidden; }
+body { font-family: 'Noto Sans JP', sans-serif; color: var(--cyan); }
+.mono { font-family: 'JetBrains Mono', monospace; }
+.dim { opacity: 0.55; }
+
+#stage { position: relative; width: var(--w, 1280px); height: var(--h, 720px); overflow: hidden; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hud, #markers, .fx { position: absolute; inset: 0; pointer-events: none; }
+
+/* 四隅の枠 */
+.corner { position: absolute; width: calc(46 * var(--u)); height: calc(46 * var(--u)); border: calc(2 * var(--u)) solid var(--cyan-dim); }
+.corner.tl { left: calc(18 * var(--u)); top: calc(18 * var(--u)); border-right: 0; border-bottom: 0; }
+.corner.tr { right: calc(18 * var(--u)); top: calc(18 * var(--u)); border-left: 0; border-bottom: 0; }
+.corner.bl { left: calc(18 * var(--u)); bottom: calc(18 * var(--u)); border-right: 0; border-top: 0; }
+.corner.br { right: calc(18 * var(--u)); bottom: calc(18 * var(--u)); border-left: 0; border-top: 0; }
+
+.panel { position: absolute; text-shadow: 0 0 calc(6 * var(--u)) rgba(95, 243, 255, 0.6); }
+.tag { font-family: 'JetBrains Mono', monospace; font-size: calc(11 * var(--u)); letter-spacing: 0.18em; }
+
+#topleft { left: calc(40 * var(--u)); top: calc(36 * var(--u)); }
+#topleft .title { font-size: calc(34 * var(--u)); font-weight: 700; letter-spacing: 0.08em; margin-top: calc(4 * var(--u)); }
+#topleft .title .en { font-family: 'JetBrains Mono', monospace; font-size: calc(14 * var(--u)); font-weight: 400; letter-spacing: 0.3em; opacity: 0.75; margin-left: calc(8 * var(--u)); }
+#topleft .sub { font-family: 'JetBrains Mono', monospace; font-size: calc(11 * var(--u)); letter-spacing: 0.22em; opacity: 0.6; }
+#topleft .rec { margin-top: calc(10 * var(--u)); font-family: 'JetBrains Mono', monospace; font-size: calc(12 * var(--u)); color: #ff5252; text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 82, 82, 0.7); }
+#topleft .rec .dot { display: inline-block; width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: #ff5252; margin-right: calc(6 * var(--u)); }
+#topleft .rec #clock { color: var(--cyan); margin-left: calc(10 * var(--u)); text-shadow: none; }
+
+#topright { right: calc(40 * var(--u)); top: calc(40 * var(--u)); font-size: calc(13 * var(--u)); width: calc(210 * var(--u)); }
+#topright > div { display: flex; justify-content: space-between; line-height: 1.55; }
+#topright .k { opacity: 0.55; letter-spacing: 0.2em; }
+#topright .bar { margin-top: calc(6 * var(--u)); height: calc(4 * var(--u)); background: rgba(95, 243, 255, 0.15); display: block; }
+#topright #altbar { height: 100%; background: var(--cyan); width: 0; box-shadow: 0 0 calc(8 * var(--u)) var(--cyan); }
+
+#phase { left: calc(40 * var(--u)); bottom: calc(46 * var(--u)); width: calc(560 * var(--u)); border-left: calc(3 * var(--u)) solid var(--amber); padding-left: calc(14 * var(--u)); }
+#phase-no { color: var(--amber); font-size: calc(12 * var(--u)); letter-spacing: 0.3em; text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 171, 61, 0.6); }
+#phase-title { font-size: calc(24 * var(--u)); font-weight: 700; margin-top: calc(2 * var(--u)); letter-spacing: 0.05em; min-height: 1.4em; }
+#phase-body { font-size: calc(14 * var(--u)); opacity: 0.85; margin-top: calc(2 * var(--u)); min-height: 1.6em; }
+
+#minimap { right: calc(40 * var(--u)); bottom: calc(46 * var(--u)); }
+#mm { display: block; margin-top: calc(4 * var(--u)); width: calc(220 * var(--u)); border: 1px solid var(--cyan-dim); }
+
+#profile { right: calc(290 * var(--u)); bottom: calc(46 * var(--u)); width: calc(330 * var(--u)); opacity: 0; }
+#prof-svg { width: 100%; height: calc(120 * var(--u)); border: 1px solid var(--cyan-dim); background: rgba(2, 10, 16, 0.55); margin-top: calc(4 * var(--u)); }
+#prof-svg text { font-family: 'JetBrains Mono', monospace; font-size: 9px; fill: var(--cyan); }
+
+#intro { position: absolute; left: 0; right: 0; top: 36%; padding: calc(18 * var(--u)) 0; text-align: center; opacity: 0; background: linear-gradient(to right, transparent, rgba(2, 8, 14, 0.75) 25%, rgba(2, 8, 14, 0.75) 75%, transparent); }
+#intro .l1 { font-family: 'JetBrains Mono', monospace; font-size: calc(20 * var(--u)); letter-spacing: 0.6em; }
+#intro .l1 b { color: var(--amber); text-shadow: 0 0 calc(10 * var(--u)) rgba(255, 171, 61, 0.7); }
+#intro .l2 { font-size: calc(30 * var(--u)); font-weight: 700; letter-spacing: 0.3em; margin-top: calc(10 * var(--u)); text-shadow: 0 0 calc(12 * var(--u)) rgba(95, 243, 255, 0.8); }
+
+#credit { position: absolute; left: 0; right: 0; bottom: calc(14 * var(--u)); text-align: center; font-size: calc(10 * var(--u)); opacity: 0.6; }
+
+/* 地点マーカー */
+.marker { position: absolute; left: 0; top: 0; will-change: transform; }
+.marker .box { position: absolute; transform: translate(-50%, -50%); border: calc(1.5 * var(--u)) solid var(--amber); box-shadow: 0 0 calc(8 * var(--u)) rgba(255, 171, 61, 0.6); }
+.marker .box::before, .marker .box::after { content: ''; position: absolute; left: 50%; top: 50%; background: var(--amber); }
+.marker .box::before { width: calc(5 * var(--u)); height: calc(5 * var(--u)); transform: translate(-50%, -50%); border-radius: 50%; }
+.marker .label { position: absolute; white-space: nowrap; background: rgba(2, 8, 14, 0.62); padding: calc(4 * var(--u)) calc(8 * var(--u)); border-left: calc(2 * var(--u)) solid var(--amber); color: var(--amber); text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 171, 61, 0.7); }
+.marker .label .n { font-size: calc(17 * var(--u)); font-weight: 700; }
+.marker .label .e { font-family: 'JetBrains Mono', monospace; font-size: calc(10 * var(--u)); letter-spacing: 0.2em; }
+.marker .label .c { font-family: 'JetBrains Mono', monospace; font-size: calc(10 * var(--u)); opacity: 0.85; }
+.marker .leader { position: absolute; height: 1px; background: var(--amber); transform-origin: 0 0; }
+
+/* 画面効果 */
+.scan { background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.18) 3px); mix-blend-mode: multiply; }
+.vignette { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.7) 100%); }
+
+#glyphs { position: absolute; left: -9999px; top: 0; }
+
+/* 上下の文字を読みやすくする帯 */
+.hud::before, .hud::after { content: ''; position: absolute; left: 0; right: 0; height: 26%; }
+.hud::before { top: 0; background: linear-gradient(to bottom, rgba(2, 8, 14, 0.7), transparent); }
+.hud::after { bottom: 0; background: linear-gradient(to top, rgba(2, 8, 14, 0.75), transparent); }
+.hud::before, .hud::after { z-index: 0; }
+.hud > * { z-index: 1; }

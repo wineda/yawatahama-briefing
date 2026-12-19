@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>YAWATAHAMA BRIEFING</title>
+<link rel="stylesheet" href="/node_modules/@fontsource/noto-sans-jp/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/noto-sans-jp/700.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/jetbrains-mono/400.css">
+<link rel="stylesheet" href="/node_modules/@fontsource/jetbrains-mono/700.css">
+<link rel="stylesheet" href="./hud.css">
+<script type="importmap">
+{ "imports": {
+  "three": "/node_modules/three/build/three.module.js",
+  "three/addons/": "/node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+
+  <!-- 3D上の地点マーカー（JSで生成） -->
+  <div id="markers"></div>
+
+  <!-- 画面の枠・HUD -->
+  <div class="hud">
+    <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+
+    <div id="topleft" class="panel">
+      <div class="tag">AREA BRIEFING <span class="dim">// SECTOR 38-204</span></div>
+      <div class="title">八幡浜市 <span class="en">YAWATAHAMA</span></div>
+      <div class="sub">EHIME PREF. — UWA SEA COAST</div>
+      <div class="rec"><span class="dot"></span>REC <span id="clock">T+00:00:00.00</span></div>
+    </div>
+
+    <div id="topright" class="panel mono">
+      <div><span class="k">LAT</span><span id="lat">--</span></div>
+      <div><span class="k">LON</span><span id="lon">--</span></div>
+      <div><span class="k">ALT</span><span id="alt">--</span></div>
+      <div><span class="k">HDG</span><span id="hdg">--</span></div>
+      <div class="bar"><div id="altbar"></div></div>
+    </div>
+
+    <div id="phase" class="panel">
+      <div id="phase-no" class="mono">PHASE 00</div>
+      <div id="phase-title"></div>
+      <div id="phase-body"></div>
+    </div>
+
+    <div id="minimap" class="panel">
+      <div class="tag mono">TACTICAL MAP</div>
+      <canvas id="mm"></canvas>
+    </div>
+
+    <div id="profile" class="panel">
+      <div class="tag mono">ELEVATION PROFILE // MUKAINADA N-S</div>
+      <svg id="prof-svg" viewBox="0 0 320 120"></svg>
+    </div>
+
+    <div id="intro"><div class="l1">OPERATION <b>ORANGE COAST</b></div><div class="l2">八幡浜 作戦区域ブリーフィング</div></div>
+
+    <div id="credit">出典：国土地理院（標高タイル／地理院地図Vector）を加工して作成。建物の高さは種別からの推定値です。</div>
+  </div>
+  <div class="fx scan"></div><div class="fx vignette"></div>
+</div>
+<!-- 字形を事前に読み込ませるための隠しテキスト（JSが入れる） -->
+<div id="glyphs" aria-hidden="true"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

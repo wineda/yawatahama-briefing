@@ -1,0 +1,20 @@
+{
+  "name": "yawatahama-briefing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "八幡浜市を舞台にしたSF風ブリーフィング映像（国土地理院データ × three.js）",
+  "scripts": {
+    "fetch": "NODE_USE_ENV_PROXY=1 node scripts/fetch-data.mjs",
+    "preview": "node scripts/serve.mjs",
+    "render": "node scripts/render.mjs"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.0.0",
+    "@fontsource/noto-sans-jp": "^5.0.0",
+    "@mapbox/vector-tile": "^2.0.0",
+    "pbf": "^4.0.0",
+    "pngjs": "^7.0.0",
+    "three": "^0.170.0"
+  }
+}
