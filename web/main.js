@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { POIS, toLocal, toLonLat } from './geo.js';
-import { DURATION, PHASES, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt } from './timeline.js';
+import { POIS, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -16,11 +16,16 @@ document.documentElement.style.setProperty('--w', W + 'px');
 document.documentElement.style.setProperty('--h', H + 'px');
 
 // ---------- データ読み込み ----------
-const [meta, terrainBuf, buildings, roads] = await Promise.all([
+const texLoader = new THREE.TextureLoader();
+const loadTex = (url) => texLoader.loadAsync(url).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; });
+const [meta, terrainBuf, buildings, roads, photo, photoBase, photoDetail] = await Promise.all([
   fetch('/data/terrain.json').then((r) => r.json()),
   fetch('/data/terrain.bin').then((r) => r.arrayBuffer()),
   fetch('/data/buildings.json').then((r) => r.json()),
   fetch('/data/roads.json').then((r) => r.json()),
+  fetch('/data/photo.json').then((r) => r.json()),
+  loadTex('/data/photo_base.jpg'),
+  loadTex('/data/photo_detail.jpg'),
 ]);
 const hm = new Int16Array(terrainBuf);
 for (const p of PHASES) p.body = p.body.replace('{B}', buildings.length.toLocaleString('ja-JP'));
@@ -52,6 +57,10 @@ const shared = {
   uFocusAmt: { value: 0 },
   uScan: { value: new THREE.Vector4(0, 0, 0, 0) }, // x,z: 中心, z: 半径, w: 強さ
   uFog: { value: 0.00028 },
+  uPhoto: { value: 0.3 },       // 航空写真の濃さ
+  uPhotoB: { value: photoBase },   // 全域（z16）
+  uPhotoD: { value: photoDetail }, // 港〜新町（z18）
+  uGround: { value: 0 },        // 地上走査の度合い
 };
 const FOG_GLSL = /* glsl */`
   uniform float uFog;
@@ -62,12 +71,17 @@ const FOG_GLSL = /* glsl */`
 {
   const { w, h, res, x0, z0, scale } = meta;
   const pos = new Float32Array(w * h * 3), hAttr = new Float32Array(w * h);
+  const uvB = new Float32Array(w * h * 2), uvD = new Float32Array(w * h * 2);
+  const tileUV = (lon, lat, t, out, k) => { out[k * 2] = (lon2tx(lon, t.z) - t.x0) / t.nx; out[k * 2 + 1] = (lat2ty(lat, t.z) - t.y0) / t.ny; };
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i, e = hm[k] * scale;
     pos[k * 3] = x0 + i * res;
     pos[k * 3 + 1] = e <= SEA ? -25 : e; // 海は海面の下へ沈める
     pos[k * 3 + 2] = z0 + j * res;
     hAttr[k] = e <= SEA ? -1000 : e; // 海は -1000 として海岸線の判定に使う
+    const { lon, lat } = toLonLat(pos[k * 3], pos[k * 3 + 2]);
+    tileUV(lon, lat, photo.base, uvB, k);
+    tileUV(lon, lat, photo.detail, uvD, k);
   }
   const idx = new Uint32Array((w - 1) * (h - 1) * 6);
   let n = 0;
@@ -78,21 +92,31 @@ const FOG_GLSL = /* glsl */`
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aH', new THREE.BufferAttribute(hAttr, 1));
+  geo.setAttribute('aUvB', new THREE.BufferAttribute(uvB, 2));
+  geo.setAttribute('aUvD', new THREE.BufferAttribute(uvD, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   const mat = new THREE.ShaderMaterial({
     uniforms: shared,
     vertexShader: /* glsl */`
-      attribute float aH; varying float vH; varying vec3 vW; varying float vDepth;
-      void main() { vH = aH; vW = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
+      attribute float aH; attribute vec2 aUvB; attribute vec2 aUvD;
+      varying float vH; varying vec3 vW; varying float vDepth; varying vec2 vUvB; varying vec2 vUvD;
+      void main() { vH = aH; vW = position; vUvB = aUvB; vUvD = aUvD; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
     fragmentShader: /* glsl */`
-      varying float vH; varying vec3 vW; varying float vDepth;
+      varying float vH; varying vec3 vW; varying float vDepth; varying vec2 vUvB; varying vec2 vUvD;
       uniform vec4 uScan; uniform vec3 uFocus; uniform float uFocusAmt;
+      uniform sampler2D uPhotoB; uniform sampler2D uPhotoD; uniform float uPhoto;
       ${FOG_GLSL}
       float line(float v, float stepv, float wpx) { float f = v / stepv; float d = abs(fract(f - 0.5) - 0.5) / fwidth(f); return 1.0 - clamp(d / wpx, 0.0, 1.0); }
       void main() {
         float sea = clamp(-vH / 1000.0, 0.0, 1.0); // 陸=0, 海=1（境目で 0〜1 に補間される）
         float h = max(vH, 0.0);
         vec3 col = mix(vec3(0.010, 0.030, 0.045), vec3(0.020, 0.085, 0.110), smoothstep(0.0, 350.0, h));
+        // 航空写真：港〜新町は高解像度、それ以外は全域の写真。青緑系に色調を寄せて重ねる
+        vec2 inD = step(vec2(0.0), vUvD) * step(vUvD, vec2(1.0));
+        vec3 ph = mix(texture2D(uPhotoB, vUvB).rgb, texture2D(uPhotoD, vUvD).rgb, inD.x * inD.y);
+        float lum = dot(ph, vec3(0.299, 0.587, 0.114));
+        vec3 graded = mix(lum * vec3(0.45, 0.95, 1.0), ph, 0.35);
+        col += graded * uPhoto * 0.55 * (1.0 - sea);
         float flat_ = smoothstep(8.0, 18.0, h);
         col += vec3(0.00, 0.45, 0.55) * line(h, 10.0, 1.0) * 0.18 * flat_;
         col += vec3(0.25, 0.90, 1.00) * line(h, 50.0, 1.2) * 0.45 * flat_; // 0m の線は海岸線で代用
@@ -174,7 +198,10 @@ const FOG_GLSL = /* glsl */`
     ${FOG_GLSL}
     void main() {
       float roof = step(1.1, vT);
-      float a = ${fill ? 'mix(0.06, 0.16, clamp(vT, 0.0, 1.0)) + roof * 0.10' : '0.30 + 0.30 * clamp(vT, 0.0, 1.0)'};
+      float lineY = 1.0 - clamp(abs(fract(vW.y / 3.2 - 0.5) - 0.5) / fwidth(vW.y / 3.2), 0.0, 1.0);
+      float lineH = 1.0 - clamp(abs(fract((vW.x + vW.z) / 2.6 - 0.5) - 0.5) / fwidth((vW.x + vW.z) / 2.6), 0.0, 1.0);
+      float near_ = (1.0 - smoothstep(60.0, 220.0, vDepth)) * (1.0 - roof);
+      float a = ${fill ? 'mix(0.06, 0.16, clamp(vT, 0.0, 1.0)) + roof * 0.10 + near_ * (lineY * 0.35 + lineH * 0.12)' : '0.30 + 0.30 * clamp(vT, 0.0, 1.0)'};
       vec3 col = vec3(0.30, 0.95, 1.0);
       float f = (1.0 - smoothstep(uFocus.y * 0.9, uFocus.y, distance(vW.xz, uFocus.xz))) * uFocusAmt;
       col = mix(col, vec3(1.0, 0.62, 0.2) * ${fill ? '0.55' : '1.2'}, f);
@@ -336,8 +363,13 @@ function updateHud(t) {
   for (const p of PHASES) if (t >= p.t) ph = p;
   const lt = t - ph.t;
   $('phase-no').textContent = `PHASE ${pad(ph.no)} // ${ph.code}`;
-  $('phase-title').textContent = ph.title.slice(0, Math.floor(lt * 22));
-  $('phase-body').textContent = ph.body.slice(0, Math.max(0, Math.floor((lt - 0.4) * 30)));
+  $('phase-title').textContent = ph.title.slice(0, Math.floor(lt * TYPE_RATE.title));
+  $('phase-body').textContent = ph.body.slice(0, Math.max(0, Math.floor((lt - TYPE_RATE.bodyDelay) * TYPE_RATE.body)));
+  // 地上走査中の照準と警告
+  const g = groundAt(t);
+  $('reticle').style.opacity = g;
+  $('reticle').style.transform = `translate(-50%, -50%) scale(${1.25 - 0.25 * g})`;
+  $('lowalt').style.opacity = g * (Math.floor(t * 3) % 2 ? 0.35 : 1);
   $('phase').style.opacity = ph.no === 0 ? 0 : Math.min(1, lt * 4);
 
   const intro = introAt(t);
@@ -353,10 +385,15 @@ function updateHud(t) {
 function renderAt(t) {
   t = Math.max(0, Math.min(DURATION, t));
   const cam = cameraAt(t);
+  const ground = Math.max(0, elevation(cam.pos.x, cam.pos.z));
+  cam.pos.y = Math.max(cam.pos.y, ground + 3);
+  camera.near = Math.min(5, Math.max(0.3, (cam.pos.y - ground) / 25));
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
   camera.fov = cam.fov; camera.updateProjectionMatrix();
   shared.uTime.value = t;
+  shared.uPhoto.value = photoAt(t);
+  shared.uGround.value = groundAt(t);
   const f = focusAt(t, poiLocal);
   shared.uFocus.value.set(f.x, f.r, f.z); shared.uFocusAmt.value = f.a;
   const s = scanAt(t, poiLocal);

@@ -1,0 +1,192 @@
+// 効果音とBGMをプログラムで合成する（素材のライセンス問題が起きないように）。
+// 台本（web/timeline.js）のきっかけに合わせて音を置く。
+//   node scripts/make-audio.mjs [出力先.wav]
+import fs from 'node:fs/promises';
+import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, groundAt } from '../web/timeline.js';
+
+const SR = 48000;
+const N = Math.ceil(DURATION * SR);
+const TAU = Math.PI * 2;
+
+// 乱数（毎回同じ音になるよう固定シード）
+let seed = 20261219;
+const rand = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+// バス：dry（そのまま）と fx（残響をかける）
+const bus = { L: new Float32Array(N), R: new Float32Array(N), fxL: new Float32Array(N), fxR: new Float32Array(N) };
+function put(i, v, pan = 0, fx = 0) {
+  if (i < 0 || i >= N) return;
+  const l = v * Math.min(1, 1 - pan), r = v * Math.min(1, 1 + pan);
+  bus.L[i] += l; bus.R[i] += r; bus.fxL[i] += l * fx; bus.fxR[i] += r * fx;
+}
+
+// ---------- 音の部品 ----------
+// 短い電子音（周波数 f, 長さ d 秒）
+function beep(t, f, d = 0.08, amp = 0.18, pan = 0, fx = 0.5) {
+  const s = Math.floor(t * SR), n = Math.floor(d * SR);
+  for (let i = 0; i < n; i++) {
+    const tt = i / SR, env = Math.min(1, tt / 0.003) * Math.exp(-tt / (d * 0.45));
+    const v = Math.sin(TAU * f * tt) * 0.8 + Math.sign(Math.sin(TAU * f * tt)) * 0.12;
+    put(s + i, v * env * amp, pan, fx);
+  }
+}
+// タイプ音（高域のクリック）
+function tick(t, amp = 0.05) {
+  const s = Math.floor(t * SR), n = Math.floor(0.012 * SR);
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const w = rand() * 2 - 1, hp = w - prev; prev = w;
+    put(s + i, hp * Math.exp(-i / (0.002 * SR)) * amp, (rand() - 0.5) * 0.4, 0.15);
+  }
+}
+// 状態変数フィルタ（帯域通過）でノイズを掃引する「シュッ」という音
+function whoosh(t, d, f0, f1, amp = 0.25, q = 0.35) {
+  const s = Math.floor(t * SR), n = Math.floor(d * SR);
+  let low = 0, band = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i / n, f = f0 * Math.pow(f1 / f0, p);
+    const F = 2 * Math.sin((Math.PI * Math.min(f, 12000)) / SR);
+    const x = rand() * 2 - 1;
+    low += F * band; const high = x - low - q * band; band += F * high;
+    const env = Math.sin(Math.PI * p) ** 1.5;
+    put(s + i, band * env * amp, Math.sin(p * Math.PI * 2) * 0.5, 0.3);
+  }
+}
+// 低い衝撃音（ピッチが落ちる正弦波＋ノイズ）
+function boom(t, amp = 0.8, d = 2.2) {
+  const s = Math.floor(t * SR), n = Math.floor(d * SR);
+  let ph = 0, lp = 0;
+  for (let i = 0; i < n; i++) {
+    const tt = i / SR, f = 32 + 90 * Math.exp(-tt / 0.12);
+    ph += (TAU * f) / SR;
+    lp += 0.02 * (rand() * 2 - 1 - lp);
+    const v = Math.sin(ph) * Math.exp(-tt / 0.9) + lp * 2.5 * Math.exp(-tt / 0.25);
+    put(s + i, v * amp, 0, 0.25);
+  }
+}
+// キック（BGMの鼓動）
+function kick(t, amp = 0.45) {
+  const s = Math.floor(t * SR), n = Math.floor(0.35 * SR);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const tt = i / SR, f = 42 + 80 * Math.exp(-tt / 0.03);
+    ph += (TAU * f) / SR;
+    put(s + i, Math.sin(ph) * Math.exp(-tt / 0.16) * amp, 0, 0);
+  }
+}
+// ハイハット風
+function hat(t, amp = 0.05) {
+  const s = Math.floor(t * SR), n = Math.floor(0.04 * SR);
+  let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const w = rand() * 2 - 1, hp = w - prev; prev = w * 0.6;
+    put(s + i, hp * Math.exp(-i / (0.008 * SR)) * amp, 0.25, 0.05);
+  }
+}
+// 走査音（上昇するチャープ＋余韻）
+function scanSweep(t, amp = 0.16) {
+  const s = Math.floor(t * SR), n = Math.floor(1.4 * SR);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const tt = i / SR, f = 300 + 1500 * (1 - Math.exp(-tt / 0.35));
+    ph += (TAU * f) / SR;
+    put(s + i, Math.sin(ph) * Math.exp(-tt / 0.45) * Math.min(1, tt / 0.01) * amp, Math.sin(tt * 6) * 0.6, 0.7);
+  }
+  whoosh(t, 1.2, 400, 4000, 0.12, 0.25);
+}
+
+// ---------- BGM：低いパッド（Am）と鼓動 ----------
+{
+  const chord = [55, 82.41, 110, 130.81, 164.81]; // A1 E2 A2 C3 E3
+  const phases = chord.map(() => [0, 0, 0]);
+  let lpL = 0, lpR = 0;
+  for (let i = 0; i < N; i++) {
+    const t = i / SR;
+    const vol = Math.min(1, t / 2.5) * (1 - Math.max(0, (t - (DURATION - 2.5)) / 2.5)) * (0.55 + 0.25 * groundAt(t));
+    let vL = 0, vR = 0;
+    chord.forEach((f, k) => {
+      const det = [0.997, 1, 1.004];
+      det.forEach((d, j) => {
+        phases[k][j] = (phases[k][j] + (f * d) / SR) % 1;
+        const saw = phases[k][j] * 2 - 1;
+        if (j === 0) vL += saw; else if (j === 2) vR += saw; else { vL += saw * 0.5; vR += saw * 0.5; }
+      });
+    });
+    // ゆっくり開閉するローパス
+    const cut = 0.012 + 0.010 * (0.5 + 0.5 * Math.sin(t * 0.5)) + 0.02 * groundAt(t);
+    lpL += cut * (vL - lpL); lpR += cut * (vR - lpR);
+    bus.L[i] += lpL * 0.05 * vol; bus.R[i] += lpR * 0.05 * vol;
+  }
+  // 鼓動：100BPM。進入から終了まで。地上走査中はハイハットを細かく
+  const beat = 60 / 100;
+  for (let t = 3.5; t < 27; t += beat) {
+    kick(t, 0.4);
+    for (let k = 0; k < 4; k++) {
+      const ht = t + (k * beat) / 4;
+      if (ht < 7.5) continue;
+      if (k % 2 === 1 || groundAt(ht) > 0.5) hat(ht, k % 2 ? 0.05 : 0.03);
+    }
+  }
+}
+
+// ---------- 効果音（台本のきっかけ） ----------
+boom(0.3, 0.9);
+whoosh(0.0, 3.0, 120, 1800, 0.18, 0.5);
+for (const p of PHASES) {
+  if (p.no === 0) continue;
+  beep(p.t, 1318.5, 0.09, 0.14, -0.2); beep(p.t + 0.1, 1975.5, 0.14, 0.14, 0.2);
+  for (let i = 0; i < p.title.length; i++) tick(p.t + i / TYPE_RATE.title, 0.06);
+  for (let i = 0; i < p.body.length; i++) if (i % 2 === 0) tick(p.t + TYPE_RATE.bodyDelay + i / TYPE_RATE.body, 0.035);
+}
+for (const [t0] of SCANS) scanSweep(t0);
+for (const [a] of Object.values(MARKERS)) {
+  [0, 0.15, 0.3, 0.45].forEach((d, k) => beep(a + d, 880 * (1 + k * 0.12), 0.05, 0.08, 0.3));
+  beep(a + 0.9, 2093, 0.06, 0.12, 0.3); beep(a + 0.98, 2093, 0.12, 0.12, 0.3);
+}
+// 降下と地上走査：風切り音、建物の脇を抜ける音、上昇
+whoosh(12.4, 2.8, 150, 2500, 0.35, 0.4);
+for (let t = 14.8; t < 19.6; t += 0.42 + rand() * 0.25) whoosh(t, 0.45, 300 + rand() * 300, 1500 + rand() * 1500, 0.22, 0.3);
+whoosh(19.6, 2.2, 200, 3500, 0.3, 0.4);
+{
+  let low = 0, band = 0;
+  for (let i = Math.floor(14.2 * SR); i < Math.floor(20.4 * SR); i++) {
+    const t = i / SR, g = groundAt(t), F = 2 * Math.sin((Math.PI * 700) / SR);
+    low += F * band; const high = rand() * 2 - 1 - low - 0.6 * band; band += F * high;
+    put(i, band * 0.12 * g, 0, 0);
+  }
+}
+// 断面図の計測音
+for (let t = 22.5; t < 25; t += 0.12) beep(t, 600 + (t - 22.5) * 500, 0.03, 0.04, -0.4, 0.2);
+// 終了
+boom(27, 0.5, 2.5);
+beep(27.2, 1760, 0.5, 0.1, 0, 0.9);
+
+// ---------- 残響（簡易：交差フィードバックの遅延） ----------
+{
+  const dL = Math.floor(0.113 * SR), dR = Math.floor(0.157 * SR), fb = 0.42;
+  const eL = new Float32Array(N), eR = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    eL[i] = bus.fxL[i] + (i >= dR ? eR[i - dR] * fb : 0);
+    eR[i] = bus.fxR[i] + (i >= dL ? eL[i - dL] * fb : 0);
+    bus.L[i] += eL[i] * 0.35; bus.R[i] += eR[i] * 0.35;
+  }
+}
+
+// ---------- 正規化して WAV 書き出し ----------
+let peak = 0;
+for (let i = 0; i < N; i++) peak = Math.max(peak, Math.abs(bus.L[i]), Math.abs(bus.R[i]));
+const g = 0.89 / peak;
+const out = Buffer.alloc(44 + N * 4);
+out.write('RIFF', 0); out.writeUInt32LE(36 + N * 4, 4); out.write('WAVE', 8);
+out.write('fmt ', 12); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(2, 22);
+out.writeUInt32LE(SR, 24); out.writeUInt32LE(SR * 4, 28); out.writeUInt16LE(4, 32); out.writeUInt16LE(16, 34);
+out.write('data', 36); out.writeUInt32LE(N * 4, 40);
+const sat = (x) => Math.tanh(x * 1.1) / Math.tanh(1.1); // 軽いサチュレーション
+for (let i = 0; i < N; i++) {
+  out.writeInt16LE(Math.round(sat(bus.L[i] * g) * 32767), 44 + i * 4);
+  out.writeInt16LE(Math.round(sat(bus.R[i] * g) * 32767), 46 + i * 4);
+}
+const file = process.argv[2] || 'out/audio.wav';
+await fs.mkdir(file.split('/').slice(0, -1).join('/') || '.', { recursive: true });
+await fs.writeFile(file, out);
+console.log(`音声: ${file}（${DURATION}秒, ${SR}Hz）`);

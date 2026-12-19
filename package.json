@@ -7,12 +7,14 @@
   "scripts": {
     "fetch": "NODE_USE_ENV_PROXY=1 node scripts/fetch-data.mjs",
     "preview": "node scripts/serve.mjs",
-    "render": "node scripts/render.mjs"
+    "render": "node scripts/render.mjs",
+    "audio": "node scripts/make-audio.mjs out/audio.wav"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.0.0",
     "@fontsource/noto-sans-jp": "^5.0.0",
     "@mapbox/vector-tile": "^2.0.0",
+    "jpeg-js": "^0.4.4",
     "pbf": "^4.0.0",
     "pngjs": "^7.0.0",
     "three": "^0.170.0"

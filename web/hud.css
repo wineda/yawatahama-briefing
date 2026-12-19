@@ -81,3 +81,10 @@ body { font-family: 'Noto Sans JP', sans-serif; color: var(--cyan); }
 .hud::after { bottom: 0; background: linear-gradient(to top, rgba(2, 8, 14, 0.75), transparent); }
 .hud::before, .hud::after { z-index: 0; }
 .hud > * { z-index: 1; }
+
+/* 地上走査の照準と警告 */
+#reticle { position: absolute; left: 50%; top: 50%; width: calc(220 * var(--u)); height: calc(220 * var(--u)); opacity: 0; }
+#reticle svg { width: 100%; height: 100%; overflow: visible; }
+#reticle path, #reticle circle { stroke: var(--cyan); stroke-width: 1.4; fill: none; filter: drop-shadow(0 0 3px rgba(95, 243, 255, 0.8)); }
+#reticle circle.c { fill: var(--amber); stroke: none; }
+#lowalt { position: absolute; left: 0; right: 0; top: calc(150 * var(--u)); text-align: center; color: #ff5252; font-size: calc(14 * var(--u)); letter-spacing: 0.3em; opacity: 0; text-shadow: 0 0 calc(8 * var(--u)) rgba(255, 82, 82, 0.8); }

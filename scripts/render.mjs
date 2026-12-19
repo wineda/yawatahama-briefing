@@ -2,7 +2,7 @@
 //   node scripts/render.mjs [--w 1920 --h 1080 --fps 30 --out out/yawatahama_briefing.mp4]
 //   node scripts/render.mjs --stills 2,9,14,19   … 指定秒の静止画だけ書き出す（確認用）
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { startServer } from './serve.mjs';
@@ -10,7 +10,8 @@ import { startServer } from './serve.mjs';
 // Playwright はグローバル導入済みのものも使えるよう require で読む
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, arr) => (v.startsWith('--') ? [...a, [v.slice(2), arr[i + 1]]] : a), []));
+const argv = process.argv.slice(2);
+const args = Object.fromEntries(argv.flatMap((v, i) => (v.startsWith('--') ? [[v.slice(2), argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true]] : [])));
 const W = +(args.w || 1280), H = +(args.h || 720), FPS = +(args.fps || 30);
 const OUT = args.out || 'out/yawatahama_briefing.mp4';
 const PORT = 5173 + Math.floor(Math.random() * 1000);
@@ -38,7 +39,11 @@ if (args.stills) {
   }
 } else {
   const total = Math.round(duration * FPS);
+  // 効果音・BGM（--mute で無音）
+  const audio = args.mute ? null : path.join(path.dirname(OUT), 'audio.wav');
+  if (audio) execFileSync('node', [path.join(path.dirname(new URL(import.meta.url).pathname), 'make-audio.mjs'), audio], { stdio: 'inherit' });
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
+    ...(audio ? ['-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(args.crf || 23), '-preset', 'medium', '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
   const started = Date.now();
   for (let f = 0; f < total; f++) {

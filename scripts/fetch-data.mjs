@@ -3,13 +3,15 @@
 //
 //   node scripts/fetch-data.mjs
 //
-// 出力: data/terrain.json + data/terrain.bin, data/buildings.json, data/roads.json
+// 出力: data/terrain.json + data/terrain.bin, data/buildings.json, data/roads.json,
+//       data/photo_base.jpg, data/photo_detail.jpg, data/photo.json（航空写真 seamlessphoto）
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import Pbf from 'pbf';
 import { VectorTile } from '@mapbox/vector-tile';
-import { BBOX, ORIGIN, toLocal, toLonLat } from '../web/geo.js';
+import jpeg from 'jpeg-js';
+import { BBOX, DETAIL_BBOX, ORIGIN, toLocal, toLonLat } from '../web/geo.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CACHE = path.join(ROOT, 'data', 'cache');
@@ -22,10 +24,10 @@ const lat2ty = (lat, z) => {
   const r = (lat * Math.PI) / 180;
   return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
 };
-function tileRange(z) {
+function tileRange(z, box = BBOX) {
   return {
-    x0: Math.floor(lon2tx(BBOX.west, z)), x1: Math.floor(lon2tx(BBOX.east, z)),
-    y0: Math.floor(lat2ty(BBOX.north, z)), y1: Math.floor(lat2ty(BBOX.south, z)),
+    x0: Math.floor(lon2tx(box.west, z)), x1: Math.floor(lon2tx(box.east, z)),
+    y0: Math.floor(lat2ty(box.north, z)), y1: Math.floor(lat2ty(box.south, z)),
   };
 }
 
@@ -135,8 +137,30 @@ async function buildVectors() {
   console.log(`  建物 ${buildings.length} 棟 / 道路 ${roads.length} 本`);
 }
 
+// ---------- 航空写真（シームレス空中写真）を1枚につなぐ ----------
+async function buildPhoto(name, z, box) {
+  const { x0, x1, y0, y1 } = tileRange(z, box);
+  const nx = x1 - x0 + 1, ny = y1 - y0 + 1, W = nx * 256, H = ny * 256;
+  const rgba = Buffer.alloc(W * H * 4);
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const buf = await fetchCached(`https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${z}/${x}/${y}.jpg`, `photo/${z}/${x}/${y}.jpg`);
+    if (!buf) continue;
+    const img = jpeg.decode(buf, { useTArray: true });
+    for (let r = 0; r < 256; r++) {
+      const off = ((y - y0) * 256 + r) * W * 4 + (x - x0) * 256 * 4;
+      rgba.set(img.data.subarray(r * 256 * 4, (r + 1) * 256 * 4), off);
+    }
+  }
+  await fs.writeFile(path.join(OUT, `photo_${name}.jpg`), jpeg.encode({ data: rgba, width: W, height: H }, 82).data);
+  console.log(`  航空写真 ${name}: z${z} ${nx}x${ny} タイル (${W}x${H}px)`);
+  return { z, x0, y0, nx, ny };
+}
+
 await fs.mkdir(CACHE, { recursive: true });
 console.log(`範囲: ${JSON.stringify(BBOX)} 原点: ${JSON.stringify(ORIGIN)}`);
 await buildTerrain();
 await buildVectors();
+console.log('航空写真取得中…');
+const photo = { base: await buildPhoto('base', 16, BBOX), detail: await buildPhoto('detail', 18, DETAIL_BBOX) };
+await fs.writeFile(path.join(OUT, 'photo.json'), JSON.stringify(photo));
 console.log('完了');
