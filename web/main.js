@@ -134,7 +134,9 @@ const FOG_GLSL = /* glsl */`
         col += vec3(1.0, 0.92, 0.80) * exp(-pow((d - uScan.z) / 7.0, 2.0)) * uScan.w;
         col += vec3(1.0, 0.92, 0.80) * 0.10 * uScan.w * step(d, uScan.z) * line(h, 10.0, 1.0) * flat_;
         float fd = distance(vW.xz, uFocus.xz);
-        col += vec3(1.0, 0.45, 0.10) * (1.0 - smoothstep(uFocus.y * 0.97, uFocus.y, fd)) * line(h, 5.0, 1.0) * 0.30 * uFocusAmt * flat_;
+        // 注目範囲：オレンジは外周の細い円だけ。中は白い等高線を少し濃く
+        col += vec3(0.80) * (1.0 - smoothstep(uFocus.y * 0.97, uFocus.y, fd)) * line(h, 5.0, 1.0) * 0.07 * uFocusAmt * flat_;
+        col += vec3(1.0, 0.45, 0.10) * (1.0 - clamp(abs(fd - uFocus.y) / max(fwidth(fd), 1e-4) / 1.2, 0.0, 1.0)) * 0.8 * uFocusAmt;
         gl_FragColor = vec4(applyFog(col, vDepth), 1.0);
       }`,
   });
@@ -251,7 +253,7 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
       float spot = abs(vTag - 1.0) < 0.5 ? uSpot.x : abs(vTag - 2.0) < 0.5 ? uSpot.y : abs(vTag - 3.0) < 0.5 ? uSpot.z : 0.0;
       float pulse = spot * (0.8 + 0.2 * sin(uTime * 14.0));
       col = mix(col, vec3(1.0, 0.45, 0.08) * ${fill ? '1.0' : '2.2'}, min(1.0, spot * 1.5));
-      a = mix(a, ${fill ? '0.30' : '1.0'}, pulse);
+      a = mix(a, ${fill ? '0.045' : '1.0'}, pulse);
       col *= vTag > 9.0 ? 1.4 : 1.0;
       float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0));
       gl_FragColor = vec4(mix(col * a${fill ? '' : ' * (1.0 - 0.8 * uReal)'}, vec3(0.004, 0.004, 0.005), fog), 1.0);
