@@ -130,9 +130,9 @@ export const RECONS = [
   [24.5, 1.2, 'london', 'london_dish', 'ちゃんぽん ＋ 焼き飯', 'MENU MATCH ／ SNS 投稿画像'],
 ];
 // いらだちで画面が乱れる瞬間
-export const IRRITATE = [28.05, 28.6, 31.2, 32.0];
+export const IRRITATE = [28.05, 28.6, 31.5, 32.2];
 // 「集中力低下」の警告エラー画面 [出る時刻, 消える時刻]（消える瞬間＝「お腹すいてるだけだし」で払いのける）
-export const ALERT = [28.0, 31.2];
+export const ALERT = [28.0, 31.5];
 export function alertAt(t) {
   const [a, b] = ALERT;
   if (t < a || t > b + 0.35) return { a: 0, p: 0, out: 0 };
@@ -175,7 +175,7 @@ export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4, line: 14, lineDe
 export const routeLineAt = (t) => window_(t, 11.8, 20.5, 0.6);
 
 // 効果音のきっかけ
-export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: 28.0, dismiss: 31.2 };
+export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: 28.0, dismiss: 31.5 };
 
 // ナレーションの開始時刻：各フェーズの頭から。前のセリフが終わっていなければ、その後に続ける
 // lines = data/voice/index.json の lines（{ フェーズ番号: { dur } }）
