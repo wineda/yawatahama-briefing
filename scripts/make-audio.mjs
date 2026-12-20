@@ -5,8 +5,9 @@ import fs from 'node:fs/promises';
 import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule, IRRITATE } from '../web/timeline.js';
 
 // ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
-const MIX = { bgm: 2.2, sfx: 0.45, scan: 0.56, type: 0.84, voice: 0.95, duck: 0.35 };
+const MIX = { bgm: 2.2, sfx: 0.45, scan: 0.56, type: 0.84, voice: 0.95, duck: 0.35, pico: 1.6, alarm: 1.6 };
 // voice: ナレーションの大きさ（最大値に対して）／duck: 話している間 BGM と効果音を何倍に下げるか
+// pico: 場面が変わるときの「ピコッ」／alarm: 警告の「ピンポンピンポン」（どちらも sfx に対する倍率）
 // 確認用：ONLY=bgm / ONLY=sfx でどちらかだけ書き出す
 const ONLY = process.env.ONLY;
 
@@ -144,7 +145,7 @@ boom(0.3, 0.7);
 whoosh(0.0, 3.0, 120, 1800, 0.18, 0.5);
 for (const p of PHASES) {
   if (p.no === 0) continue;
-  beep(p.t, 1318.5, 0.09, 0.14, -0.2); beep(p.t + 0.1, 1975.5, 0.14, 0.14, 0.2);
+  beep(p.t, 1318.5, 0.09, 0.14 * MIX.pico, -0.2); beep(p.t + 0.1, 1975.5, 0.14, 0.14 * MIX.pico, 0.2);
 }
 { const g0 = G; G *= MIX.scan; for (const [t0] of SCANS) scanSweep(t0); G = g0; }
 // 本物の写真に切り替わる瞬間：短いノイズ（電波の乱れ）
@@ -196,7 +197,7 @@ for (const t of CUES.growls) growl(t, t === CUES.growls[0] ? 1.1 : 0.7, t === CU
 // いらだちの瞬間：短いノイズ
 for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
 // 「集中力低下」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
-for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12, 0, 0.35);
+for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12 * MIX.alarm, 0, 0.35);
 staticBurst(CUES.dismiss, 0.3, 0.2);
 // 課長に通知（短い送信音）→ 課長から着信（アラームより高い2音のチャイム）
 beep(CUES.notify, 1318.5, 0.07, 0.1, 0.2, 0.3);

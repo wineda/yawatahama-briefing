@@ -10,6 +10,7 @@
 //     node scripts/make-voice-gemini.mjs --prompt            … TTS に送る台本（感情タグ入り）を表示するだけ
 //     node scripts/make-voice-gemini.mjs                     … 8本を作り data/voice/raw/ と data/voice/ に保存
 //     node scripts/make-voice-gemini.mjs --takes 3           … 同じ設定で3回作り out/voice_takes/take1〜3/ へ（聞き比べ用）
+//     node scripts/make-voice-gemini.mjs --only 3,6          … 指定のセリフだけ作り直して data/voice/ に入れる（ほかはそのまま）
 //     node scripts/make-voice-gemini.mjs --process           … API を呼ばず、data/voice/raw/ から後処理だけやり直す
 //     node scripts/make-voice-gemini.mjs --sample            … 声の聞き比べ（セリフ7番を声ごとに out/voice_gemini/ へ）
 //   オプション：--model <名前>（既定 gemini-3.8-flash-tts）、--voice <声>（既定 Fenrir）
@@ -43,10 +44,10 @@ const EMOTION = {
   // 発音が崩れやすいタグ（drooling, whispering など）や、強すぎる指定（expressive）はアドリブや言い間違いが増えたので使わない
   1: ['[bored]', '[sighs]'],
   2: ['[dismissive]', '[curious]'],
-  3: ['[playful]', '[smug]'],
+  3: ['[playful]', '[amused]'],
   4: ['[cheerful]', '[longing]'],
   5: ['[flat]', '[shocked]'],
-  6: ['[dreamy]', '[sulky]'],
+  6: ['[dreamy]', '[exasperated]'],
   7: ['[angry, loud]', '[indignant]', '[smug]'],
   8: ['[dismissive]', '[happy]'],
 };
@@ -189,9 +190,10 @@ async function hearKana(file) {
   if (/[一-龯]/.test(h)) h = (await listen([{ text: `次の文の読みを、すべてひらがなにして JSON {"hiragana": "..."} で出力：${h}` }]))?.hiragana || h;
   return h;
 }
-async function check(files) {
+async function check(files, only) {
   let ok = true;
   for (const [i, f] of files.entries()) {
+    if (only && !only.includes(LINES[i].no)) continue; // --only のときは、差し替えるセリフだけ確かめる
     const heard = kana(await hearKana(f)), want = kana(LINES[i].text);
     const ratio = heard.length / want.length, sim = similarity(heard, want);
     const good = ratio > 0.75 && ratio < 1.2 && sim > 0.55;
@@ -200,7 +202,7 @@ async function check(files) {
   return ok;
 }
 
-async function split(full, outFiles) {
+async function split(full, outFiles, only) {
   const total = dur(full), n = outFiles.length, cand = gaps(full, total);
   if (cand.length < n - 1) throw new Error(`切れ目が足りません（無音 ${cand.length} か所、必要 ${n - 1}）`);
   for (const [name, plan] of [['位置を聞く', () => byEar(full, total, cand, n)], ['文字数', () => byLength(total, cand, n)]]) {
@@ -208,7 +210,7 @@ async function split(full, outFiles) {
     if (!cuts) continue;
     const edges = [0, ...cuts, total];
     outFiles.forEach((f, i) => ff(['-i', full, '-ss', edges[i].toFixed(3), '-to', edges[i + 1].toFixed(3), '-c', 'copy', f]));
-    const ok = await check(outFiles);
+    const ok = await check(outFiles, only);
     console.log(`  切り分け（${name}）${ok ? '合格' : '不合格'}：${cuts.map((x) => x.toFixed(2)).join(', ')}`);
     if (ok) return edges;
   }
@@ -273,6 +275,31 @@ if (has('--prompt')) {
 } else if (has('--process')) {
   console.log('data/voice/raw/ から後処理');
   await finish('data/voice', 'data/voice/raw');
+} else if (has('--only')) {
+  // 指定したセリフだけ作り直す（例 --only 3,6）。トーンをそろえるため台本全体を読ませ、指定のセリフだけ使う。
+  // 指定のセリフが正しく切れるまで最大 --tries 回（既定4）生成し直す。ほかのセリフと raw/full.wav はそのまま。
+  const only = arg('--only').split(',').map(Number), tries = +arg('--tries', 4);
+  console.log(`モデル: ${MODEL}  声: ${VOICE}  差し替え: ${only.join(', ')}番`);
+  const idx = JSON.parse(await fs.readFile('data/voice/index.json', 'utf8'));
+  let done = false;
+  for (let i = 1; i <= tries && !done; i++) {
+    const dir = `out/voice_takes/only${i}`;
+    await fs.mkdir(`${dir}/raw`, { recursive: true });
+    try {
+      await tts(prompt(MODEL), VOICE, `${dir}/raw/full.wav`);
+      console.log(`  ${i}回目：生成 ${dur(`${dir}/raw/full.wav`).toFixed(2)}秒`);
+      await split(`${dir}/raw/full.wav`, rawFiles(`${dir}/raw`), only);
+      for (const no of only) {
+        await fs.copyFile(`${dir}/raw/${no}.wav`, `data/voice/raw/${no}.wav`);
+        const d = polish(`${dir}/raw/${no}.wav`, `data/voice/${no}.wav`);
+        idx.lines[no] = { dur: +d.toFixed(3) };
+        console.log(`  ${no}  ${d.toFixed(2)}秒  ${LINES.find((l) => l.no === no).text}`);
+      }
+      done = true;
+    } catch (e) { console.log('  失敗：' + e.message.slice(0, 200)); }
+  }
+  if (!done) { console.error('指定のセリフをうまく作れませんでした。もう一度実行してください'); process.exit(1); }
+  await fs.writeFile('data/voice/index.json', JSON.stringify(idx, null, 1));
 } else if (has('--takes')) {
   const n = +arg('--takes', 3);
   console.log(`モデル: ${MODEL}  声: ${VOICE}  ${n}回`);
