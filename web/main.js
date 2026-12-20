@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, QUEUE, STEAM } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, QUEUE, STEAM } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -705,7 +705,7 @@ function renderAt(t) {
   shared.uPhoto.value = photoAt(t);
   shared.uGround.value = groundAt(t);
   shared.uRoute.value = routeLineAt(t);
-  shared.uPeople.value = Math.min(1, Math.max(0, (t - 17.0) / 0.8)) * (1 - Math.min(1, Math.max(0, (t - 31.0) / 1.0)));
+  shared.uPeople.value = peopleAt(t);
   const th = thermalAt(t);
   shared.uThermal.value = th; thermal.uniforms.uAmt.value = th; thermal.uniforms.uTime.value = t;
   const real = realAt(t);
