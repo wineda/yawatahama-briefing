@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule, IRRITATE } from '../web/timeline.js';
 
 // ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
-const MIX = { bgm: 2.2, sfx: 0.32, scan: 0.4, type: 0.6, voice: 0.95, duck: 0.35 };
+const MIX = { bgm: 2.2, sfx: 0.45, scan: 0.56, type: 0.84, voice: 0.95, duck: 0.35 };
 // voice: ナレーションの大きさ（最大値に対して）／duck: 話している間 BGM と効果音を何倍に下げるか
 // 確認用：ONLY=bgm / ONLY=sfx でどちらかだけ書き出す
 const ONLY = process.env.ONLY;
