@@ -196,7 +196,7 @@ function growl(t, d = 1.3, amp = 0.55) {
 for (const t of CUES.growls) growl(t, t === CUES.growls[0] ? 1.1 : 0.7, t === CUES.growls[0] ? 0.55 : 0.4);
 // いらだちの瞬間：短いノイズ
 for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
-// 「集中力低下」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
+// 「業務外検索を検知」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
 for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12 * MIX.alarm, 0, 0.35);
 staticBurst(CUES.dismiss, 0.3, 0.2);
 // 課長に通知（短い送信音）→ 課長から着信（アラームより高い2音のチャイム）

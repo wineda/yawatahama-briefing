@@ -1009,7 +1009,7 @@ function updateShopBox(t, recon) {
   shopBoxEl.style.width = w.toFixed(1) + 'px'; shopBoxEl.style.height = h.toFixed(1) + 'px';
   shopBoxEl.style.transform = `translate(${(cx - w / 2).toFixed(1)}px, ${(cy - h / 2).toFixed(1)}px)`;
 }
-// 「集中力低下」の警告エラー画面
+// 「業務外検索を検知」の警告エラー画面
 const alEl = document.getElementById('alert');
 const alWins = [...alEl.querySelectorAll('.al-win')], alMain = alEl.querySelector('.al-main'), alBig = alEl.querySelector('.big');
 const alBars = [...alEl.querySelectorAll('.al-bar span')], alFill = alEl.querySelector('.fill'), alVal = alEl.querySelector('.val'), alTint = alEl.querySelector('.al-tint');
@@ -1032,9 +1032,9 @@ function updateAlert(t) {
     w.style.opacity = pop(0.35 + k * 0.28);
     w.style.transform = `translate(${jx(k + 1, 3).toFixed(1)}px, ${((hash(fr + k * 3) - 0.5) * 2).toFixed(1)}px)`;
   });
-  alBig.style.opacity = Math.floor(p * 4) % 2 ? 0.55 : 1; // 「集中力低下」を点滅
+  alBig.style.opacity = Math.floor(p * 4) % 2 ? 0.55 : 1; // 「業務外検索を検知」を点滅
   alBars.forEach((b, k) => { b.style.transform = `translateX(${(-(p * 140) % 300 * (k ? -1 : 1)).toFixed(1)}px)`; });
-  const f = 62 - 31 * Math.min(1, p / 0.9);
+  const f = 41 - 35 * Math.min(1, p / 0.9);                // 業務関連度：41% → 6% に下がる
   alFill.style.width = f.toFixed(0) + '%'; alVal.textContent = f.toFixed(0) + '%';
   // 課長への通知 → 課長からの連絡（下からせり上がり、文字が打たれる）
   const boss = bossAt(t);
