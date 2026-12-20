@@ -424,24 +424,15 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
 {
   const FX = 91, g = Math.max(0, elevation(89.5, 523));
   const ACC = '#ff7a1a', FG = '#e9edf2', DIM = '#8d949c';
-  const texts = 'お食事処ロンドンちゃんぽんMENU本日のおすすめ喫茶履物衣料時計薬茶舗営業中';
-  await document.fonts.load('700 80px "Noto Sans JP"', texts);
-  // 看板の文字を canvas に描く（vertical=true で縦書き）
+  // 看板の面を canvas に描く（枠だけ。文字は入れない）
   function signTex(lines, { w = 512, h = 256, color = FG, bg = '#060606', border = color, vertical = false } = {}) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const x = c.getContext('2d');
     x.fillStyle = bg; x.fillRect(0, 0, w, h);
     x.strokeStyle = border; x.lineWidth = Math.max(4, w / 64); x.strokeRect(x.lineWidth, x.lineWidth, w - 2 * x.lineWidth, h - 2 * x.lineWidth);
-    x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (vertical) {
-      const chars = [...lines[0]], fs = Math.min(w * 0.62, (h * 0.86) / chars.length);
-      x.font = `700 ${fs}px "Noto Sans JP"`;
-      chars.forEach((ch, i) => x.fillText(ch, w / 2, h * 0.07 + fs * (i + 0.5)));
-    } else {
-      // lines: [[文字, 大きさ(高さに対する比)], ...]
-      const tot = lines.reduce((n, l) => n + l[1], 0); let y = (h - tot * h * 0.8) / 2;
-      for (const [str, r] of lines) { const fh = r * h * 0.8, fs = Math.min(fh, (w * 0.86) / [...str].length); x.font = `700 ${fs}px "Noto Sans JP"`; x.fillText(str, w / 2, y + fh / 2); y += fh; }
-    }
+    // 文字は入れず、形だけ（内側にもう1本細い枠）
+    const m = Math.max(10, Math.min(w, h) * 0.09);
+    x.globalAlpha = 0.45; x.lineWidth = Math.max(2, w / 160); x.strokeRect(m, m, w - 2 * m, h - 2 * m); x.globalAlpha = 1;
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   // 普段は黒地に線。サーモグラフィでは temp（明るさ＝温度）で描く
