@@ -27,14 +27,14 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 // ===== 台本 =====
 
 // 読み間違えやすい語は、TTS に渡す前にひらがなへ置き換える
-const READING = { '港町': 'みなとまち', '新町': 'しんまち', '一軒': 'いっけん' };
+const READING = { '八幡浜港': 'やわたはまこう', '港町': 'みなとまち', '新町': 'しんまち', '一軒': 'いっけん' };
 const yomi = (t) => Object.entries(READING).reduce((x, [k, v]) => x.split(k).join(v), t);
 const LINES = PHASES.filter((p) => p.line).map((p) => ({ no: p.no, text: yomi((p.say || p.line).replace(/…+/g, '…')) }));
 
 // 全セリフ共通の声（3.8 系は文の指示を読み上げてしまうので、角かっこの短い英語タグで渡す）
 const VOICE_TAG = '[young androgynous voice, low-key, bored hacker, close mic, same tone throughout]';
 // 感情タグは控えめに。大きく変えるのは7番だけ
-const LINE_TAG = { 1: '[sighs]', 7: '[annoyed]' };
+const LINE_TAG = { 1: '[bored]', 7: '[annoyed]' };
 // セリフ間の区切り。ただし間の長さは毎回ばらつき、セリフ途中の「……」の間と見分けがつかないこともあるので、
 // 切り分けは下の split() で Gemini に位置を聞いて行う
 const GAP = '[long pause]';
