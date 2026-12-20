@@ -27,9 +27,13 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 // ===== 台本 =====
 
 // 読み間違えやすい語は、TTS に渡す前にひらがなへ置き換える
-const READING = { '八幡浜港': 'やわたはまこう', '港町': 'みなとまち', '新町': 'しんまち', '一軒': 'いっけん' };
+const READING = { '八幡浜港': 'やわたはまこう', '八幡浜': 'やわたはま', '港町': 'みなとまち', '新町': 'しんまち', '一軒': 'いっけん' };
 const yomi = (t) => Object.entries(READING).reduce((x, [k, v]) => x.split(k).join(v), t);
 const LINES = PHASES.filter((p) => p.line).map((p) => ({ no: p.no, text: yomi((p.say || p.line).replace(/…+/g, '…')) }));
+// 逆に、ひらがなだと発音が崩れる語は TTS に渡すときだけ漢字に戻す（チェックはひらがなの読みのまま）
+// しゅうちゅう：ひらがなで渡すと「しちじ」のように聞こえることが続いた
+const SPEAK = { 'しゅうちゅう': '集中' };
+const speakable = (t) => Object.entries(SPEAK).reduce((x, [k, v]) => x.split(k).join(v), t);
 
 // 全セリフ共通の声（3.8 系は文の指示を読み上げてしまうので、角かっこの短い英語タグで渡す）
 const VOICE_TAG = '[young androgynous voice, low-key, bored hacker, close mic, same tone throughout]';
@@ -41,13 +45,13 @@ const GAP = '[long pause]';
 
 function prompt(model) {
   if (/3\.8/.test(model)) {
-    return VOICE_TAG + '\n' + LINES.map((l) => `${LINE_TAG[l.no] ? LINE_TAG[l.no] + ' ' : ''}${l.text}`).join(`\n${GAP}\n`);
+    return VOICE_TAG + '\n' + LINES.map((l) => `${LINE_TAG[l.no] ? LINE_TAG[l.no] + ' ' : ''}${speakable(l.text)}`).join(`\n${GAP}\n`);
   }
   // 2.5 系などは日本語の文の指示を読み上げないので、指示文で渡す
   return '次の台本を、一人の人物として最初から最後まで同じ声・同じ距離感で読み上げてください。' +
     '中性的な声、10代後半〜20代前半、だるそうで皮肉屋のハッカー。声は張らず、ヘッドセットのマイクに近い距離で。' +
     '各セリフの間は必ず2秒あけてください。台本以外は読まないこと。\n\n' +
-    LINES.map((l) => `「${l.text}」`).join('\n\n');
+    LINES.map((l) => `「${speakable(l.text)}」`).join('\n\n');
 }
 
 // ===== API =====
