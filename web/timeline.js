@@ -61,6 +61,7 @@ export const CUES = Object.fromEntries(Object.entries(S.CUES).map(([k, v]) => [k
 
 export const cameraAt = at(S.cameraAt), focusAt = at(S.focusAt), scanAt = at(S.scanAt), markersAt = at(S.markersAt);
 export const photoAt = at(S.photoAt), groundAt = at(S.groundAt), realAt = at(S.realAt), reconAt = at(S.reconAt);
+export const shopFocusAt = at(S.shopFocusAt);
 export const glitchAt = at(S.glitchAt), rageAt = at(S.rageAt), hungerAt = at(S.hungerAt), introAt = at(S.introAt);
 export const profileAt = at(S.profileAt), routeLineAt = at(S.routeLineAt), thermalAt = at(S.thermalAt);
 // 警告画面：p（出てからの秒）は動画の秒で返す

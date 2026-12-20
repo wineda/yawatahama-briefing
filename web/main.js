@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, QUEUE, STEAM } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, shopFocusAt, QUEUE, STEAM } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -386,6 +386,8 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
 }
 
 // ---------- ロンドンの前の行列（人）と湯気 ----------
+// 行列はサーモグラフィのときだけ見える（普段のグレーの画面は建物の形だけ）
+let peopleMesh;
 // 普段は白い線の人型。サーモグラフィでは体温で明るく光る
 {
   const parts = [];
@@ -417,7 +419,8 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
       float temp = (vKind > 1.5 ? 0.40 : vKind > 0.5 ? 0.97 : 0.80) + 0.04 * sin(uTime * 3.0 + vSeed * 1.7) - 0.10 * rim; // 頭が一番熱い
       gl_FragColor = vec4(mix(normal_ * uPeople * (1.0 - uReal), vec3(temp) * uPeople, uThermal), 1.0);
     }`;
-  scene.add(new THREE.Mesh(merged, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs })));
+  peopleMesh = new THREE.Mesh(merged, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs }));
+  scene.add(peopleMesh);
 }
 // ---------- ロンドンの店先（看板・ひさし・のれん・電飾看板・のぼり） ----------
 // 店の正面は x=91（アーケード側＝西を向く）、z=520〜527。北から南を向くカメラの左手に見える
@@ -827,10 +830,12 @@ function renderAt(t) {
   shared.uFocus.value.set(f.x, f.r, f.z); shared.uFocusAmt.value = f.a;
   const s = scanAt(t, poiLocal);
   shared.uScan.value.set(s.x, s.z, s.r, s.a);
+  peopleMesh.visible = th > 0.02; // 行列はサーモグラフィのときだけ
   composer.render();
   updateHud(t);
   updateMarkers(t);
   updateThermalHud(t, th);
+  updateShopBox(t, rc.a);
   updateAlert(t);
 }
 // サーモグラフィ中の表示：温度の目盛り、人の体温、湯気
@@ -839,6 +844,29 @@ const tNodes = [...[2, 4, 6].map((k) => [...QUEUE[k], k]).map(([x, z, k]) => ({ 
   { x: STEAM[0], z: STEAM[1], y: Math.max(0, elevation(STEAM[0], STEAM[1])) + 3.6, text: 'HEAT PLUME // 店内から放熱', hot: true }].map((n) => {
   const el = document.createElement('div'); el.className = 'tl' + (n.hot ? ' hot' : ''); el.textContent = n.text; tLabels.appendChild(el); return { ...n, el };
 });
+// 店先の四角いフォーカス枠：店の間口（看板・ひさしを含む箱）を画面に投影して囲む
+const shopBoxEl = document.getElementById('shopbox');
+const shopCorners = (() => {
+  const g = Math.max(0, elevation(89.5, 523)), out = [];
+  for (const x of [89.4, 91.0]) for (const y of [g, g + 4.6]) for (const z of [520.0, 527.6]) out.push(new THREE.Vector3(x, y, z));
+  return out;
+})();
+function updateShopBox(t, recon) {
+  const f = shopFocusAt(t);
+  if (f.a <= 0.01 || recon > 0.5) { shopBoxEl.style.opacity = 0; return; }
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const c of shopCorners) {
+    const v = c.clone().project(camera);
+    const sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
+    x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+  }
+  x0 = Math.max(x0, 8); y0 = Math.max(y0, 8); x1 = Math.min(x1, W - 8); y1 = Math.min(y1, H - 8);
+  const k = 1 + 0.5 * (1 - f.lock), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = (x1 - x0) * k, h = (y1 - y0) * k; // 大きい枠から絞り込む
+  const blink = f.lock < 1 ? (Math.floor(t * 16) % 2 ? 0.4 : 1) : 1;
+  shopBoxEl.style.opacity = f.a * blink;
+  shopBoxEl.style.width = w.toFixed(1) + 'px'; shopBoxEl.style.height = h.toFixed(1) + 'px';
+  shopBoxEl.style.transform = `translate(${(cx - w / 2).toFixed(1)}px, ${(cy - h / 2).toFixed(1)}px)`;
+}
 // 「集中力低下」の警告エラー画面
 const alEl = document.getElementById('alert');
 const alWins = [...alEl.querySelectorAll('.al-win')], alMain = alEl.querySelector('.al-main'), alBig = alEl.querySelector('.big');

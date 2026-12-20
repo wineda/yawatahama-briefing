@@ -166,3 +166,15 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #alert .al-main .fill { height: 100%; width: 31%; background: var(--red); }
 #alert .al-main .b { color: #ffd6d6; font-size: calc(14 * var(--u)); line-height: 1.7; text-align: center; padding: calc(8 * var(--u)) calc(16 * var(--u)); }
 #alert .al-main .btn { margin: calc(6 * var(--u)) auto calc(16 * var(--u)); width: max-content; border: 1px solid var(--red); color: var(--red); font-size: calc(12 * var(--u)); padding: calc(5 * var(--u)) calc(16 * var(--u)); letter-spacing: 0.15em; }
+
+/* 料理写真の見出しは出さない */
+#recon .info { display: none; }
+/* 店先に当てる四角いフォーカス枠 */
+#shopbox { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; will-change: transform; border: 1px solid rgba(255, 122, 26, 0.28); }
+#shopbox i { position: absolute; width: calc(18 * var(--u)); height: calc(18 * var(--u)); border: 2px solid var(--acc); }
+#shopbox .tl { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
+#shopbox .tr { right: -2px; top: -2px; border-left: 0; border-bottom: 0; }
+#shopbox .bl { left: -2px; bottom: -2px; border-right: 0; border-top: 0; }
+#shopbox .br { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+#shopbox .lb { position: absolute; left: 0; top: calc(-20 * var(--u)); color: var(--acc); font-size: calc(10 * var(--u)); letter-spacing: 0.2em; white-space: nowrap; }
+#shopbox .lb .dim { color: var(--fg-dim); }

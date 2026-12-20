@@ -115,8 +115,14 @@ export function scanAt(t, P) {
 // 地点マーカーの表示期間
 export const MARKERS = {
   minatto: [8.5, 11.6], cityhall: [11.7, 14.0], shinmachi: [14.4, 16.4],
-  london: [19.3, 37],
+  london: [29.0, 37],   // 店先では四角のフォーカス枠（shopFocusAt）を使う
 };
+// 店先に当てる四角いフォーカス枠（店に着いてから、上昇するまで）
+export const SHOP_FOCUS = [18.9, 27.6];
+export function shopFocusAt(t) {
+  const [a, b] = SHOP_FOCUS;
+  return { a: window_(t, a, b, 0.3), lock: ramp(t, a, a + 0.7) };
+}
 export function markersAt(t) {
   const out = {};
   for (const [k, [a, b]] of Object.entries(MARKERS)) out[k] = { a: window_(t, a, b, 0.3), lock: ramp(t, a, a + 0.9) };
