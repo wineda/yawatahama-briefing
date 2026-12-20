@@ -7,6 +7,7 @@
 //
 //   使い方：
 //     node scripts/make-voice-gemini.mjs --list              … 使える TTS モデルを表示
+//     node scripts/make-voice-gemini.mjs --prompt            … TTS に送る台本（感情タグ入り）を表示するだけ
 //     node scripts/make-voice-gemini.mjs                     … 8本を作り data/voice/raw/ と data/voice/ に保存
 //     node scripts/make-voice-gemini.mjs --takes 3           … 同じ設定で3回作り out/voice_takes/take1〜3/ へ（聞き比べ用）
 //     node scripts/make-voice-gemini.mjs --process           … API を呼ばず、data/voice/raw/ から後処理だけやり直す
@@ -36,16 +37,35 @@ const SPEAK = { 'しゅうちゅうりょくていか': '集中力低下', 'し�
 const speakable = (t) => Object.entries(SPEAK).reduce((x, [k, v]) => x.split(k).join(v), t);
 
 // 全セリフ共通の声（3.8 系は文の指示を読み上げてしまうので、角かっこの短い英語タグで渡す）
-const VOICE_TAG = '[young androgynous voice, low-key, bored hacker, close mic, same tone throughout]';
-// 感情タグは控えめに。大きく変えるのは7番だけ
-const LINE_TAG = { 1: '[bored]', 7: '[annoyed]' };
+const VOICE_TAG = '[young androgynous voice, sarcastic hungry hacker, close mic, same voice throughout]';
+// 感情タグ。セリフの読み（say）を「。」「？」で区切った文ごとに1つずつ付ける（文の数が合わないセリフはタグなし）
+const EMOTION = {
+  // 発音が崩れやすいタグ（drooling, whispering など）や、強すぎる指定（expressive）はアドリブや言い間違いが増えたので使わない
+  1: ['[bored]', '[sighs]'],
+  2: ['[dismissive]', '[curious]'],
+  3: ['[playful]', '[smug]'],
+  4: ['[cheerful]', '[longing]'],
+  5: ['[flat]', '[shocked]'],
+  6: ['[dreamy]', '[sulky]'],
+  7: ['[angry, loud]', '[indignant]', '[pouting]'],
+  8: ['[dismissive]', '[happy]'],
+};
+function acted(l) {
+  const sents = speakable(l.text).match(/[^。？！]+[。？！]?/g).map((x) => x.trim()).filter(Boolean);
+  const tags = EMOTION[l.no];
+  if (!tags || tags.length !== sents.length) {
+    if (tags) console.log(`  ※ ${l.no}番：文の数（${sents.length}）と感情タグの数（${tags.length}）が合わないのでタグなし`);
+    return speakable(l.text);
+  }
+  return sents.map((x, i) => `${tags[i]} ${x}`).join(' ');
+}
 // セリフ間の区切り。ただし間の長さは毎回ばらつき、セリフ途中の「……」の間と見分けがつかないこともあるので、
 // 切り分けは下の split() で Gemini に位置を聞いて行う
 const GAP = '[long pause]';
 
 function prompt(model) {
   if (/3\.8/.test(model)) {
-    return VOICE_TAG + '\n' + LINES.map((l) => `${LINE_TAG[l.no] ? LINE_TAG[l.no] + ' ' : ''}${speakable(l.text)}`).join(`\n${GAP}\n`);
+    return VOICE_TAG + '\n' + LINES.map(acted).join(`\n${GAP}\n`);
   }
   // 2.5 系などは日本語の文の指示を読み上げないので、指示文で渡す
   return '次の台本を、一人の人物として最初から最後まで同じ声・同じ距離感で読み上げてください。' +
@@ -174,7 +194,7 @@ async function check(files) {
   for (const [i, f] of files.entries()) {
     const heard = kana(await hearKana(f)), want = kana(LINES[i].text);
     const ratio = heard.length / want.length, sim = similarity(heard, want);
-    const good = ratio > 0.7 && ratio < 1.3 && sim > 0.55;
+    const good = ratio > 0.75 && ratio < 1.2 && sim > 0.55;
     if (!good) { ok = false; console.log(`    ${LINES[i].no}番：長さ比 ${ratio.toFixed(2)} 一致度 ${sim.toFixed(2)}「${heard}」`); }
   }
   return ok;
@@ -231,7 +251,9 @@ async function finish(dir, rawDir) {
   await fs.writeFile(`${dir}/index.json`, JSON.stringify({ speaker: `Gemini TTS（${VOICE}, ${MODEL}）`, lines }, null, 1));
 }
 
-if (has('--list')) {
+if (has('--prompt')) {
+  console.log(prompt(MODEL)); // 送る台本を確かめるだけ（API は呼ばない）
+} else if (has('--list')) {
   const d = await api('models?pageSize=200');
   console.log(d.models.filter((m) => /tts/i.test(m.name)).map((m) => m.name.replace('models/', '')).join('\n'));
 } else if (has('--sample')) {
