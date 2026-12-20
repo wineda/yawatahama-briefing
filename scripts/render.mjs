@@ -1,6 +1,7 @@
 // ブラウザ（Playwright）で1コマずつ描画し、ffmpeg で mp4 にする。
 //   node scripts/render.mjs [--w 1920 --h 1080 --fps 30 --out out/yawatahama_briefing.mp4]
 //   node scripts/render.mjs --stills 2,9,14,19   … 指定秒の静止画だけ書き出す（確認用）
+//   node scripts/render.mjs --draft --from 17 --to 25   … 確認用の下書き（低画質・指定区間だけ。数十秒〜1分ほど）
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -12,8 +13,10 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const argv = process.argv.slice(2);
 const args = Object.fromEntries(argv.flatMap((v, i) => (v.startsWith('--') ? [[v.slice(2), argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true]] : [])));
-const W = +(args.w || 1280), H = +(args.h || 720), FPS = +(args.fps || 30);
-const OUT = args.out || 'out/yawatahama_briefing.mp4';
+// --draft：640×360・15コマ/秒・速い圧縮。縦長は --draft --w 360 --h 640
+const DRAFT = !!args.draft;
+const W = +(args.w || (DRAFT ? 640 : 1280)), H = +(args.h || (DRAFT ? 360 : 720)), FPS = +(args.fps || (DRAFT ? 15 : 30));
+const OUT = args.out || (DRAFT ? 'out/draft.mp4' : 'out/yawatahama_briefing.mp4');
 const PORT = 5173 + Math.floor(Math.random() * 1000);
 
 const server = await startServer(PORT);
@@ -38,20 +41,23 @@ if (args.stills) {
     console.log('書き出し', file);
   }
 } else {
-  const total = Math.round(duration * FPS);
+  // --from / --to：書き出す区間（秒）。省略時は全体
+  const T0 = Math.max(0, +(args.from || 0)), T1 = Math.min(duration, +(args.to || duration));
+  const first = Math.round(T0 * FPS), total = Math.round(T1 * FPS);
   // 効果音・BGM（--mute で無音）
   const audio = args.mute ? null : path.join(path.dirname(OUT), 'audio.wav');
   if (audio) execFileSync('node', [path.join(path.dirname(new URL(import.meta.url).pathname), 'make-audio.mjs'), audio], { stdio: 'inherit' });
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
-    ...(audio ? ['-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(args.crf || 23), '-preset', 'medium', '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
+    ...(audio ? ['-ss', String(first / FPS), '-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
+    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(args.crf || (DRAFT ? 28 : 23)), '-preset', DRAFT ? 'veryfast' : 'medium', '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });
   const started = Date.now();
-  for (let f = 0; f < total; f++) {
+  for (let f = first; f < total; f++) {
     const buf = await shot(f / FPS);
     if (!ff.stdin.write(buf)) await new Promise((r) => ff.stdin.once('drain', r));
     if (f % FPS === 0) {
       const el = (Date.now() - started) / 1000;
-      console.log(`${f}/${total} コマ  経過 ${el.toFixed(0)}秒  残り約 ${((el / (f + 1)) * (total - f - 1)).toFixed(0)}秒`);
+      const done = f - first + 1;
+      console.log(`${done}/${total - first} コマ  経過 ${el.toFixed(0)}秒  残り約 ${((el / done) * (total - f - 1)).toFixed(0)}秒`);
     }
   }
   ff.stdin.end();
