@@ -12,9 +12,9 @@ export const WARP = [
   [19.2, 20.8],            // 5 ロンドン店先・サーモグラフィ・行列の写真
   [23.6, 24.6],            // 6 料理の写真
   [27.8, 28.2],            // お腹が鳴る（セリフなし）
-  [28.9, 29.4],            // 7 いらだち
-  [33.3, 34.2],            // 8 中断
-  [37, 40.0],
+  [28.9, 30.5],            // 7 警告 → 課長に通知 → 課長から連絡（読む時間をとる）→ 言い返す
+  [33.3, 35.3],            // 8 中断
+  [37, 41.1],
 ];
 
 // 基準点のあいだを滑らかにつなぐ（単調な3次補間。速さが急に変わらないように）
@@ -66,6 +66,9 @@ export const glitchAt = at(S.glitchAt), rageAt = at(S.rageAt), hungerAt = at(S.h
 export const profileAt = at(S.profileAt), routeLineAt = at(S.routeLineAt), thermalAt = at(S.thermalAt);
 // 警告画面：p（出てからの秒）は動画の秒で返す
 export const alertAt = (t) => { const r = S.alertAt(storyT(t)); return { ...r, p: r.a ? t - ALERT[0] : 0 }; };
+// 課長からの連絡：p（届いてからの秒）は動画の秒で返す
+export const BOSS = { ...S.BOSS, notify: V(S.BOSS.notify), msg: V(S.BOSS.msg) };
+export const bossAt = (t) => { const r = S.bossAt(storyT(t)); return { ...r, p: r.on ? t - BOSS.msg : 0 }; };
 // 行列の人を出している時間（物語の秒で 17.0〜32.0）
 export const peopleAt = (t) => { const s = storyT(t); return Math.min(1, Math.max(0, (s - 17.0) / 0.8)) * (1 - Math.min(1, Math.max(0, (s - 31.0) / 1.0))); };
 

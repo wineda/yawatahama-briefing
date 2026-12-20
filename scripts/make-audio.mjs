@@ -198,6 +198,9 @@ for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
 // 「集中力低下」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
 for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12, 0, 0.35);
 staticBurst(CUES.dismiss, 0.3, 0.2);
+// 課長に通知（短い送信音）→ 課長から着信（アラームより高い2音のチャイム）
+beep(CUES.notify, 1318.5, 0.07, 0.1, 0.2, 0.3);
+beep(CUES.boss, 1568, 0.12, 0.2, 0, 0.5); beep(CUES.boss + 0.13, 2093, 0.3, 0.2, 0, 0.7);
 // 終了
 boom(CUES.end, 0.5, 2.5);
 beep(CUES.end + 0.2, 1760, 0.5, 0.1, 0, 0.9);

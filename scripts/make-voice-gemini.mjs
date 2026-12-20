@@ -47,7 +47,7 @@ const EMOTION = {
   4: ['[cheerful]', '[longing]'],
   5: ['[flat]', '[shocked]'],
   6: ['[dreamy]', '[sulky]'],
-  7: ['[angry, loud]', '[indignant]', '[pouting]'],
+  7: ['[angry, loud]', '[indignant]', '[smug]'],
   8: ['[dismissive]', '[happy]'],
 };
 function acted(l) {

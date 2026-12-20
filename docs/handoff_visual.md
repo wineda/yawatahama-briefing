@@ -16,7 +16,7 @@
 ## 主な場所
 | 内容 | ファイル・目印 |
 |---|---|
-| カメラの動き・セリフ・各演出の時刻 | `web/story.js`（`KEYS`、`PHASES`、`THERMAL`、`ALERT`、`RECONS`、`QUEUE`） |
+| カメラの動き・セリフ・各演出の時刻 | `web/story.js`（`KEYS`、`PHASES`、`THERMAL`、`ALERT`、`BOSS`、`RECONS`、`QUEUE`） |
 | サーモグラフィの時間 | `web/story.js` の `THERMAL = [[20.1, 28.6]]`（台本の時間。警告 28.0 の後にグレーへ） |
 | 歩く人の一覧（位置・向き・ポーズ・速さ） | `web/main.js` の `const WALKERS` |
 | 歩き方の計算 | `web/main.js` の `function poseWalker` / `legAngles`（もも・ひざ・足首・骨盤・胴・腕の角度） |

@@ -13,7 +13,7 @@ export const PHASES = [
   { t: 14.6, no: 4, code: 'GROUND', title: '地上走査 ― 新町アーケードへ', body: '目線 2.5m。商店街のアーケードを進む', line: 'アーケード、入るよ。……いい匂いしそう。', say: 'アーケード、はいるよ。いいにおいしそう。' },
   { t: 19.2, no: 5, code: 'TARGET', title: '目標照合 ― お食事処 ロンドン　※任務範囲外', body: '新町の老舗。SNS 投稿画像と照合', line: 'ここか。……うわ、もう並んでる。', say: 'ここか。うわ、もうならんでる。' },
   { t: 23.6, no: 6, code: 'MENU', title: 'メニュー解析', body: 'ちゃんぽん＋焼き飯　野菜たっぷり・透き通ったスープ', line: 'ちゃんぽんに、焼き飯つき。……ずるい。', say: 'ちゃんぽんに、やきめしつき。ずるい。' },
-  { t: 28.9, no: 7, code: 'OVERLOAD', title: '警告：空腹度 限界', body: 'オペレーターの集中力が低下しています', line: '……はあ？　集中力低下？　お腹すいてるだけだし。', say: 'はあ？　しゅうちゅうりょくていか？　おなかすいてるだけだし。' },
+  { t: 28.9, no: 7, code: 'OVERLOAD', title: '警告：空腹度 限界', body: '集中力の低下を検知 ／ 課長に自動通知', line: '……はあ？　してるし。ちゃんぽんの調査。', say: 'はあ？　してるし。ちゃんぽんのちょうさ。' },
   { t: 33.3, no: 8, code: 'ABORT', title: 'ブリーフィング中断', body: 'オペレーター離席 ／ 港湾調査：未完了', line: '続きは食べてから。並んでくる。', say: 'つづきはたべてから。ならんでくる。' },
 ];
 
@@ -136,9 +136,13 @@ export const RECONS = [
   [24.5, 1.2, 'london', 'london_dish', 'ちゃんぽん ＋ 焼き飯', 'MENU MATCH ／ SNS 投稿画像'],
 ];
 // いらだちで画面が乱れる瞬間
-export const IRRITATE = [28.05, 28.6, 31.5, 32.2];
-// 「集中力低下」の警告エラー画面 [出る時刻, 消える時刻]（消える瞬間＝「お腹すいてるだけだし」で払いのける）
-export const ALERT = [28.0, 31.5];
+export const IRRITATE = [28.05, 28.6, 30.3, 32.2];
+// 「集中力低下」の警告エラー画面 [出る時刻, 消える時刻]（消える瞬間＝「してるし」で課長の連絡ごと払いのける）
+export const ALERT = [28.0, 30.3];
+// 警告が課長に告げ口する：notify＝「課長に通知しました」が出る時刻、msg＝課長から連絡が届く時刻（声なし・文字だけ）
+// セリフ7番（PHASES の 28.9）は、連絡を読んでから言い返す
+export const BOSS = { notify: 28.3, msg: 28.55, name: '課長', text: 'ちゃんと仕事してる？' };
+export const bossAt = (t) => ({ notified: t >= BOSS.notify, on: t >= BOSS.msg });
 export function alertAt(t) {
   const [a, b] = ALERT;
   if (t < a || t > b + 0.35) return { a: 0, p: 0, out: 0 };
@@ -181,7 +185,7 @@ export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4, line: 14, lineDe
 export const routeLineAt = (t) => window_(t, 11.8, 20.5, 0.6);
 
 // 効果音のきっかけ
-export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: 28.0, dismiss: 31.5 };
+export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: ALERT[0], dismiss: ALERT[1], notify: BOSS.notify, boss: BOSS.msg };
 
 // ナレーションの開始時刻：各フェーズの頭から。前のセリフが終わっていなければ、その後に続ける
 // lines = data/voice/index.json の lines（{ フェーズ番号: { dur } }）

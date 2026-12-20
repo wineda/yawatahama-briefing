@@ -165,6 +165,15 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #alert .al-main .track { flex: 1; height: calc(10 * var(--u)); border: 1px solid var(--red); }
 #alert .al-main .fill { height: 100%; width: 31%; background: var(--red); }
 #alert .al-main .b { color: #ffd6d6; font-size: calc(14 * var(--u)); line-height: 1.7; text-align: center; padding: calc(8 * var(--u)) calc(16 * var(--u)); }
+#alert .al-main .rep { opacity: 0; text-align: center; color: #fff; font-weight: 700; font-size: calc(13 * var(--u)); letter-spacing: 0.1em; padding-bottom: calc(12 * var(--u)); margin-top: calc(-6 * var(--u)); }
+/* 課長からの連絡：赤い警告の上に、白黒の通知カードを重ねる */
+#alert .al-boss { position: absolute; left: 50%; top: 70%; width: calc(440 * var(--u)); border: 1px solid #fff; background: rgba(0, 0, 0, 0.94); box-shadow: 0 0 calc(30 * var(--u)) rgba(255, 255, 255, 0.35); opacity: 0; will-change: transform, opacity; }
+#alert .al-boss .t { display: flex; justify-content: space-between; background: #fff; color: #000; font-weight: 700; font-size: calc(11 * var(--u)); letter-spacing: 0.12em; padding: calc(4 * var(--u)) calc(10 * var(--u)); }
+#alert .al-boss .t .dim { color: #555; }
+#alert .al-boss .row { display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u)); }
+#alert .al-boss .av { flex: none; width: calc(46 * var(--u)); height: calc(46 * var(--u)); border: 1px solid #fff; color: #fff; font-weight: 700; font-size: calc(22 * var(--u)); line-height: calc(46 * var(--u)); text-align: center; }
+#alert .al-boss .nm { color: var(--acc); font-weight: 700; font-size: calc(12 * var(--u)); letter-spacing: 0.15em; }
+#alert .al-boss .msg { color: #fff; font-weight: 700; font-size: calc(28 * var(--u)); letter-spacing: 0.06em; line-height: 1.4; min-height: 1.4em; white-space: nowrap; }
 #alert .al-main .btn { margin: calc(6 * var(--u)) auto calc(16 * var(--u)); width: max-content; border: 1px solid var(--red); color: var(--red); font-size: calc(12 * var(--u)); padding: calc(5 * var(--u)) calc(16 * var(--u)); letter-spacing: 0.15em; }
 
 /* 料理写真の見出しは出さない */
@@ -183,6 +192,8 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 /* 下の約2割はショート動画の操作ボタンに隠れるので、字幕は画面の下から約26%に大きめに出す */
 .portrait #sub { bottom: 26%; left: calc(40 * var(--u)); right: calc(40 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1.5; }
 .portrait #sub .spk { display: none; }
+.portrait #alert .al-boss { top: 60%; width: calc(560 * var(--u)); }
+.portrait #alert .al-boss .msg { font-size: calc(38 * var(--u)); }
 .portrait #cand { bottom: auto; top: 58%; left: calc(40 * var(--u)); width: calc(280 * var(--u)); opacity: 0.85; }
 .portrait #br { bottom: auto; top: calc(215 * var(--u)); right: calc(40 * var(--u)); gap: calc(20 * var(--u)); }
 .portrait #lowalt { top: calc(290 * var(--u)); }

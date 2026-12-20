@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, shopFocusAt, QUEUE, STEAM } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -1159,6 +1159,8 @@ function updateShopBox(t, recon) {
 const alEl = document.getElementById('alert');
 const alWins = [...alEl.querySelectorAll('.al-win')], alMain = alEl.querySelector('.al-main'), alBig = alEl.querySelector('.big');
 const alBars = [...alEl.querySelectorAll('.al-bar span')], alFill = alEl.querySelector('.fill'), alVal = alEl.querySelector('.val'), alTint = alEl.querySelector('.al-tint');
+const alRep = alEl.querySelector('.rep'), alBoss = alEl.querySelector('.al-boss'), alBossText = document.getElementById('boss-text');
+document.getElementById('boss-name').textContent = BOSS.name;
 const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 function updateAlert(t) {
   const { a, p, out } = alertAt(t);
@@ -1180,6 +1182,13 @@ function updateAlert(t) {
   alBars.forEach((b, k) => { b.style.transform = `translateX(${(-(p * 140) % 300 * (k ? -1 : 1)).toFixed(1)}px)`; });
   const f = 62 - 31 * Math.min(1, p / 0.9);
   alFill.style.width = f.toFixed(0) + '%'; alVal.textContent = f.toFixed(0) + '%';
+  // 課長への通知 → 課長からの連絡（下からせり上がり、文字が打たれる）
+  const boss = bossAt(t);
+  alRep.style.opacity = boss.notified ? (boss.on || Math.floor(t * 8) % 2 ? 1 : 0.3) : 0;
+  const bp = boss.p, rise = 1 - Math.min(1, bp / 0.18);
+  alBoss.style.opacity = boss.on ? (bp < 0.1 ? (Math.floor(bp * 60) % 2 ? 0.4 : 1) : 1) : 0;
+  alBoss.style.transform = `translate(calc(-50% + ${jx(9, 0).toFixed(1)}px), ${(rise * rise * 40).toFixed(1)}px)`;
+  alBossText.textContent = BOSS.text.slice(0, Math.max(0, Math.floor((bp - 0.2) * 26)));
 }
 function updateThermalHud(t, th) {
   $('thermo').style.opacity = th > 0.5 ? 1 : 0;
@@ -1194,7 +1203,7 @@ function updateThermalHud(t, th) {
 
 // 字形の先読み（日本語フォントは文字ごとに分割読込のため）
 document.getElementById('glyphs').textContent =
-  PHASES.map((p) => p.title + p.body + p.line).join('') + 'みなっと新町市役所ロンドン丸山イーグル向灘▪▮' + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
+  PHASES.map((p) => p.title + p.body + p.line).join('') + BOSS.name + BOSS.text + 'みなっと新町市役所ロンドン丸山イーグル向灘▪▮' + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
 await document.fonts.ready;
 
 window.DURATION = DURATION;
