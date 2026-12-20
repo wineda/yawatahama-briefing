@@ -38,6 +38,13 @@ npm run audio     # 効果音・BGMだけ生成 → out/audio.wav
 
 `data/spots/` に `london.jpg` / `maruyama.jpg` / `eagle.jpg` を置くと、お店の場面で一瞬表示される画像がその写真になります（置かなければ、お店の真上の空中写真）。
 
+## ナレーション
+- 声：VOICEVOX:夜語トバリ（呆れ）。生成した音声は `data/voice/`（1.wav〜7.wav と index.json）に入っています。
+- セリフは `web/timeline.js` の `PHASES` の `line`（字幕）と `say`（読み方。字幕と違うときだけ）で決めます。
+- セリフを変えたら、VOICEVOX エンジンを起動（http://127.0.0.1:50021）してから `node scripts/make-voice.mjs` で作り直します。
+- 前のセリフが終わる前に次のフェーズが来たときは、自動で後ろにずらします（`voiceSchedule`）。字幕も声に合わせて出ます。
+- 利用条件：クレジット「VOICEVOX:夜語トバリ」を表示すれば商用・非商用で利用可（動画の出典欄に表示済み）。
+
 ## データの出典・注意
 
 - 出典：国土地理院（標高タイル dem5a / dem、地理院地図Vector experimental_bvmap、シームレス空中写真 seamlessphoto）を加工して作成

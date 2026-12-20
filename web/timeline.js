@@ -7,13 +7,13 @@ export const DURATION = 37;
 // テロップ。{B} は建物の棟数に置き換わる
 export const PHASES = [
   { t: 0, no: 0, code: 'INIT', title: '', body: '', line: '' },
-  { t: 3.5, no: 1, code: 'APPROACH', title: '宇和海より八幡浜湾へ進入', body: '西方海上から港湾区域へ接近。地形：国土地理院 5mメッシュ標高', line: '西から湾に入る。目標は、八幡浜。' },
-  { t: 7.5, no: 2, code: 'PORT', title: '八幡浜港・道の駅 八幡浜みなっと', body: '港湾エリアを捕捉。九州へのフェリー航路を持つ海の玄関口', line: '港を確認。九州への玄関口だ。' },
-  { t: 11.6, no: 3, code: 'CITY', title: '市街地 新町へ降下', body: '中心市街地を走査。解析範囲内の建物 {B} 棟', line: '市街地へ降りる。建物 {B} 棟を解析。' },
-  { t: 14.6, no: 4, code: 'GROUND', title: '地上走査 ― 新町アーケードへ', body: '高度 5m。通りを北上し、商店街のアーケードへ進入', line: '高度5m。アーケードへ入る。' },
-  { t: 19.2, no: 5, code: 'CHAMPON', title: '八幡浜ちゃんぽん 名店照合', body: 'ロンドン → 丸山 → イーグル の順に確認', line: 'ちゃんぽんの名店を、三つ照合する。' },
-  { t: 28.0, no: 6, code: 'TERRAIN', title: '向灘 段々畑エリア 標高解析', body: '湾に面した急斜面の段々畑。南北の断面を計測', line: '最後は向灘。段々畑の斜面だ。' },
-  { t: 33.5, no: 7, code: 'COMPLETE', title: 'ブリーフィング終了', body: '作戦区域の把握を完了。以上', line: '以上で、ブリーフィングを終える。' },
+  { t: 3.5, no: 1, code: 'APPROACH', title: '宇和海より八幡浜湾へ進入', body: '西方海上から港湾区域へ接近。地形：国土地理院 5mメッシュ標高', line: 'ほら、ついてきて。目標は八幡浜。' },
+  { t: 7.5, no: 2, code: 'PORT', title: '八幡浜港・道の駅 八幡浜みなっと', body: '港湾エリアを捕捉。九州へのフェリー航路を持つ海の玄関口', line: '港はここ。九州行きのフェリーも出てるよ。', say: 'みなとはここ。きゅうしゅういきのフェリーもでてるよ。' },
+  { t: 11.6, no: 3, code: 'CITY', title: '市街地 新町へ降下', body: '中心市街地を走査。解析範囲内の建物 {B} 棟', line: '降りるよ。建物、一万三千棟。', say: 'おりるよ。たてもの、いちまんさんぜんとう。' },
+  { t: 14.6, no: 4, code: 'GROUND', title: '地上走査 ― 新町アーケードへ', body: '高度 5m。通りを北上し、商店街のアーケードへ進入', line: '高度5m。ぶつかっても知らないから。', say: 'こうど、ごメートル。ぶつかってもしらないから。' },
+  { t: 19.2, no: 5, code: 'CHAMPON', title: '八幡浜ちゃんぽん 名店照合', body: 'ロンドン → 丸山 → イーグル の順に確認', line: '……え、ちゃんぽん食べに来ただけ？　まあ、いいけど。三軒、回るよ。' },
+  { t: 28.0, no: 6, code: 'TERRAIN', title: '向灘 段々畑エリア 標高解析', body: '湾に面した急斜面の段々畑。南北の断面を計測', line: '最後は向灘。よくこんな斜面に畑つくったよね。', say: 'さいごはむかいなだ。よくこんなしゃめんに、はたけつくったよね。' },
+  { t: 33.5, no: 7, code: 'COMPLETE', title: 'ブリーフィング終了', body: '作戦区域の把握を完了。以上', line: '以上。……次は、ちゃんと仕事して。' },
 ];
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -162,3 +162,18 @@ export const routeLineAt = (t) => window_(t, 11.8, 27.4, 0.6);
 
 // 効果音のきっかけ
 export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, profile: [29.0, 31.5], end: 33.5, kickEnd: 33.5 };
+
+// ナレーションの開始時刻：各フェーズの頭から。前のセリフが終わっていなければ、その後に続ける
+// lines = data/voice/index.json の lines（{ フェーズ番号: { dur } }）
+export function voiceSchedule(lines) {
+  const out = {};
+  let prevEnd = 0;
+  for (const p of PHASES) {
+    const v = lines && lines[p.no];
+    if (!v) continue;
+    const start = Math.max(p.t + 0.1, prevEnd + 0.15);
+    out[p.no] = { start, dur: v.dur };
+    prevEnd = start + v.dur;
+  }
+  return out;
+}

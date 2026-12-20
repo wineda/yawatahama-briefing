@@ -2,10 +2,11 @@
 // 台本（web/timeline.js）のきっかけに合わせて音を置く。
 //   node scripts/make-audio.mjs [出力先.wav]
 import fs from 'node:fs/promises';
-import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt } from '../web/timeline.js';
+import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule } from '../web/timeline.js';
 
 // ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
-const MIX = { bgm: 2.2, sfx: 0.32, scan: 0.4, type: 0.6 };
+const MIX = { bgm: 2.2, sfx: 0.32, scan: 0.4, type: 0.6, voice: 0.95, duck: 0.35 };
+// voice: ナレーションの大きさ（最大値に対して）／duck: 話している間 BGM と効果音を何倍に下げるか
 // 確認用：ONLY=bgm / ONLY=sfx でどちらかだけ書き出す
 const ONLY = process.env.ONLY;
 
@@ -144,8 +145,6 @@ whoosh(0.0, 3.0, 120, 1800, 0.18, 0.5);
 for (const p of PHASES) {
   if (p.no === 0) continue;
   beep(p.t, 1318.5, 0.09, 0.14, -0.2); beep(p.t + 0.1, 1975.5, 0.14, 0.14, 0.2);
-  // 字幕（セリフ）の文字送り音
-  for (let i = 0; i < p.line.length; i++) tick(p.t + TYPE_RATE.lineDelay + i / TYPE_RATE.line, 0.05 * MIX.type);
 }
 { const g0 = G; G *= MIX.scan; for (const [t0] of SCANS) scanSweep(t0); G = g0; }
 // 本物の写真に切り替わる瞬間：短いノイズ（電波の乱れ）
@@ -203,10 +202,38 @@ out.write('RIFF', 0); out.writeUInt32LE(36 + N * 4, 4); out.write('WAVE', 8);
 out.write('fmt ', 12); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(2, 22);
 out.writeUInt32LE(SR, 24); out.writeUInt32LE(SR * 4, 28); out.writeUInt16LE(4, 32); out.writeUInt16LE(16, 34);
 out.write('data', 36); out.writeUInt32LE(N * 4, 40);
-const sat = (x) => Math.tanh(x * 1.1) / Math.tanh(1.1); // 軽いサチュレーション
+// ---------- ナレーション（data/voice/ があれば重ねる） ----------
+const voice = new Float32Array(N), duck = new Float32Array(N).fill(1);
+const vIndex = await fs.readFile('data/voice/index.json', 'utf8').then(JSON.parse).catch(() => null);
+if (vIndex && ONLY !== 'bgm' && ONLY !== 'sfx') {
+  const sched = voiceSchedule(vIndex.lines);
+  for (const [no, { start }] of Object.entries(sched)) {
+    const wav = await fs.readFile(`data/voice/${no}.wav`);
+    let off = 12; // "data" チャンクを探す
+    while (wav.toString('ascii', off, off + 4) !== 'data') off += 8 + wav.readUInt32LE(off + 4);
+    const n = wav.readUInt32LE(off + 4) / 2, s0 = Math.floor(start * SR);
+    let pk = 1e-6;
+    for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(wav.readInt16LE(off + 8 + i * 2)));
+    let hp = 0, prev = 0; // 低域の雑音を軽く切る
+    for (let i = 0; i < n && s0 + i < N; i++) {
+      const x = wav.readInt16LE(off + 8 + i * 2) / pk;
+      hp = 0.995 * (hp + x - prev); prev = x;
+      voice[s0 + i] += hp * MIX.voice;
+    }
+    // 話している間は BGM・効果音を下げる（前後はなめらかに）
+    const a0 = s0 - 0.2 * SR, a1 = s0, r0 = s0 + n, r1 = s0 + n + 0.5 * SR;
+    for (let i = Math.max(0, Math.floor(a0)); i < Math.min(N, Math.ceil(r1)); i++) {
+      const k = i < a1 ? (i - a0) / (a1 - a0) : i < r0 ? 1 : 1 - (i - r0) / (r1 - r0);
+      duck[i] = Math.min(duck[i], 1 - (1 - MIX.duck) * Math.max(0, Math.min(1, k)));
+    }
+  }
+  console.log(`ナレーション ${Object.keys(sched).length} 本（${vIndex.speaker}）`);
+}
+
+const sat = (x) => Math.max(-1, Math.min(1, Math.tanh(x * 1.1) / Math.tanh(1.1))); // 軽いサチュレーション（はみ出しは切る）
 for (let i = 0; i < N; i++) {
-  out.writeInt16LE(Math.round(sat(bus.L[i] * g) * 32767), 44 + i * 4);
-  out.writeInt16LE(Math.round(sat(bus.R[i] * g) * 32767), 46 + i * 4);
+  out.writeInt16LE(Math.round(sat(bus.L[i] * g * duck[i] + voice[i]) * 32767), 44 + i * 4);
+  out.writeInt16LE(Math.round(sat(bus.R[i] * g * duck[i] + voice[i]) * 32767), 46 + i * 4);
 }
 const file = process.argv[2] || 'out/audio.wav';
 await fs.mkdir(file.split('/').slice(0, -1).join('/') || '.', { recursive: true });

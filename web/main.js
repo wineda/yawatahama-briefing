@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -485,6 +485,8 @@ function updateMarkers(t) {
 }
 
 // ---------- HUD ----------
+const voiceIndex = await fetch('/data/voice/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const VOICE = voiceSchedule(voiceIndex ? voiceIndex.lines : null); // ナレーションの開始時刻と長さ
 const $ = (id) => document.getElementById(id);
 const pad = (n, d = 2) => String(Math.floor(n)).padStart(d, '0');
 const CAND = [['minatto', 'みなっと'], ['shinmachi', '新町'], ['cityhall', '市役所'], ['london', 'ロンドン'], ['maruyama', '丸山'], ['eagle', 'イーグル'], ['mukainada', '向灘']];
@@ -552,7 +554,9 @@ function updateHud(t) {
   $('ph-no').textContent = `PHASE ${pad(ph.no)} // ${ph.code}`;
   $('ph-title').textContent = ph.title.slice(0, Math.floor(lt * TYPE_RATE.title));
   $('ph-body').textContent = ph.body.slice(0, Math.max(0, Math.floor((lt - TYPE_RATE.bodyDelay) * TYPE_RATE.body)));
-  const nline = Math.max(0, Math.floor((lt - TYPE_RATE.lineDelay) * TYPE_RATE.line));
+  // 字幕：ナレーションがあれば声に合わせて文字を出す
+  const vs = VOICE[ph.no];
+  const nline = vs ? Math.ceil(ph.line.length * Math.min(1, Math.max(0, (t - vs.start) / (vs.dur * 0.8)))) : Math.max(0, Math.floor((lt - TYPE_RATE.lineDelay) * TYPE_RATE.line));
   $('sub-text').textContent = ph.line.slice(0, nline);
   $('sub').style.opacity = ph.line && nline > 0 ? 1 : 0;
   // 地上走査中の照準と警告
