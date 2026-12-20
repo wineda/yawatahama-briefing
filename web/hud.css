@@ -142,3 +142,27 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #tlabels .tl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(10 * var(--u)); color: var(--fg); transform-origin: 0 0; margin: calc(-14 * var(--u)) 0 0 calc(6 * var(--u)); opacity: 0; }
 #tlabels .tl::before { content: '+ '; color: var(--acc); }
 #tlabels .tl.hot { color: var(--acc); font-size: calc(11 * var(--u)); }
+
+/* ---------- 「集中力低下」の警告エラー画面 ---------- */
+#alert { position: absolute; inset: 0; pointer-events: none; opacity: 0; --red: #ff2a2a; --redd: rgba(255, 42, 42, 0.16); }
+#alert .al-tint { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(255, 30, 30, 0.10) 0%, rgba(255, 20, 20, 0.30) 70%, rgba(160, 0, 0, 0.55) 100%); mix-blend-mode: screen; }
+#alert .al-bar { position: absolute; left: 0; right: 0; height: calc(26 * var(--u)); overflow: hidden; white-space: nowrap; color: #000; font-weight: 700; font-size: calc(12 * var(--u)); line-height: calc(26 * var(--u)); letter-spacing: 0.25em;
+  background: repeating-linear-gradient(-45deg, var(--red) 0 calc(14 * var(--u)), #1a0000 calc(14 * var(--u)) calc(28 * var(--u))); }
+#alert .al-bar span { background: var(--red); padding: 0 calc(12 * var(--u)); display: inline-block; will-change: transform; }
+#alert .al-bar.top { top: calc(150 * var(--u)); }
+#alert .al-bar.bot { bottom: calc(150 * var(--u)); }
+#alert .al-win { position: absolute; width: calc(300 * var(--u)); border: 1px solid var(--red); background: rgba(20, 0, 0, 0.86); box-shadow: 0 0 calc(18 * var(--u)) rgba(255, 30, 30, 0.35); opacity: 0; will-change: transform, opacity; }
+#alert .al-win .t, #alert .al-main .t { background: var(--red); color: #000; font-weight: 700; font-size: calc(11 * var(--u)); letter-spacing: 0.12em; padding: calc(4 * var(--u)) calc(8 * var(--u)); }
+#alert .al-win .b { color: #ffd6d6; font-size: calc(13 * var(--u)); line-height: 1.6; padding: calc(8 * var(--u)) calc(10 * var(--u)); }
+#alert .al-win b, #alert .al-main b { color: #fff; }
+#alert .w1 { left: calc(190 * var(--u)); top: calc(205 * var(--u)); }
+#alert .w2 { right: calc(190 * var(--u)); top: calc(225 * var(--u)); }
+#alert .w3 { left: calc(240 * var(--u)); bottom: calc(205 * var(--u)); }
+#alert .w4 { right: calc(230 * var(--u)); bottom: calc(190 * var(--u)); }
+#alert .al-main { position: absolute; left: 50%; top: 50%; width: calc(520 * var(--u)); transform: translate(-50%, -50%); border: 2px solid var(--red); background: rgba(24, 0, 0, 0.92); box-shadow: 0 0 calc(40 * var(--u)) rgba(255, 30, 30, 0.55); opacity: 0; }
+#alert .al-main .big { color: var(--red); font-weight: 700; font-size: calc(64 * var(--u)); letter-spacing: 0.12em; text-align: center; padding-top: calc(14 * var(--u)); text-shadow: 0 0 calc(18 * var(--u)) rgba(255, 40, 40, 0.8); }
+#alert .al-main .meter { display: flex; align-items: center; gap: calc(10 * var(--u)); padding: calc(6 * var(--u)) calc(26 * var(--u)); color: #ffb3b3; font-size: calc(12 * var(--u)); }
+#alert .al-main .track { flex: 1; height: calc(10 * var(--u)); border: 1px solid var(--red); }
+#alert .al-main .fill { height: 100%; width: 31%; background: var(--red); }
+#alert .al-main .b { color: #ffd6d6; font-size: calc(14 * var(--u)); line-height: 1.7; text-align: center; padding: calc(8 * var(--u)) calc(16 * var(--u)); }
+#alert .al-main .btn { margin: calc(6 * var(--u)) auto calc(16 * var(--u)); width: max-content; border: 1px solid var(--red); color: var(--red); font-size: calc(12 * var(--u)); padding: calc(5 * var(--u)) calc(16 * var(--u)); letter-spacing: 0.15em; }

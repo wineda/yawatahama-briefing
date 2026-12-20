@@ -195,6 +195,9 @@ function growl(t, d = 1.3, amp = 0.55) {
 for (const t of CUES.growls) growl(t, t === CUES.growls[0] ? 1.1 : 0.7, t === CUES.growls[0] ? 0.55 : 0.4);
 // いらだちの瞬間：短いノイズ
 for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
+// 「集中力低下」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
+for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12, 0, 0.35);
+staticBurst(CUES.dismiss, 0.3, 0.2);
 // 終了
 boom(CUES.end, 0.5, 2.5);
 beep(CUES.end + 0.2, 1760, 0.5, 0.1, 0, 0.9);

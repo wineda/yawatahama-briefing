@@ -127,11 +127,17 @@ export function markersAt(t) {
 export const REAL_FLASHES = [[9.2, 0.75], [12.9, 0.6]];
 // 写真（data/spots/<img>.jpg）へ一瞬だけ画面全体を切り替える [開始時刻, 長さ, 地点, 画像名, 見出し, 補足]
 export const RECONS = [
-  [21.3, 1.1, 'london', 'london_queue', 'お食事処 ロンドン', '新町アーケード ／ SNS 投稿画像'],
   [24.5, 1.2, 'london', 'london_dish', 'ちゃんぽん ＋ 焼き飯', 'MENU MATCH ／ SNS 投稿画像'],
 ];
 // いらだちで画面が乱れる瞬間
-export const IRRITATE = [28.4, 29.1, 30.6, 32.0];
+export const IRRITATE = [28.05, 28.6, 31.2, 32.0];
+// 「集中力低下」の警告エラー画面 [出る時刻, 消える時刻]（消える瞬間＝「お腹すいてるだけだし」で払いのける）
+export const ALERT = [28.0, 31.2];
+export function alertAt(t) {
+  const [a, b] = ALERT;
+  if (t < a || t > b + 0.35) return { a: 0, p: 0, out: 0 };
+  return { a: 1, p: t - a, out: clamp01((t - b) / 0.35) };
+}
 
 const flicker = (t, t0, d) => {
   if (t < t0 || t >= t0 + d) return 0;
@@ -156,7 +162,7 @@ export const rageAt = (t) => window_(t, 28.0, 33.3, 0.4);
 // 空腹度（%）：写真を見るたびに上がり、限界の場面で 100%
 export function hungerAt(t) {
   let h = 58 + 14 * ramp(t, 3.5, 19);
-  h += 12 * ramp(t, RECONS[0][0], RECONS[0][0] + 0.6) + 14 * ramp(t, RECONS[1][0], RECONS[1][0] + 0.6);
+  h += 12 * ramp(t, THERMAL[0][0], THERMAL[0][0] + 0.6) + 14 * ramp(t, RECONS[0][0], RECONS[0][0] + 0.6);
   return Math.min(100, Math.max(h, 100 * ramp(t, 27.8, 28.3)));
 }
 
@@ -169,7 +175,7 @@ export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4, line: 14, lineDe
 export const routeLineAt = (t) => window_(t, 11.8, 20.5, 0.6);
 
 // 効果音のきっかけ
-export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3 };
+export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: 28.0, dismiss: 31.2 };
 
 // ナレーションの開始時刻：各フェーズの頭から。前のセリフが終わっていなければ、その後に続ける
 // lines = data/voice/index.json の lines（{ フェーズ番号: { dur } }）
@@ -193,12 +199,12 @@ export const INTEL = [
   [8.0, 9.2, 'GSI PHOTO', '空中写真'],
   [11.8, 13.4, 'WEB', '八幡浜ちゃんぽん'],
   [15.5, 19.3, 'WEB', 'お食事処 ロンドン'],
-  [20.4, 21.3, 'SNS', '行列の写真'],
+  [20.1, 21.0, 'IR', '店先の熱源'],
   [23.7, 24.5, 'SNS', '料理の写真'],
 ];
 
 // サーモグラフィ表示に切り替える時間 [開始, 終了]（行列の人の熱、店から立ちのぼる湯気）
-export const THERMAL = [[19.9, 21.3], [22.3, 24.5]];
+export const THERMAL = [[20.1, 23.2]];
 export function thermalAt(t) {
   let v = 0;
   for (const [a, b] of THERMAL) if (t >= a - 0.05 && t <= b) {

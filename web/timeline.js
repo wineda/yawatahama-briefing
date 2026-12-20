@@ -56,12 +56,15 @@ export const RECONS = S.RECONS.map(([t, d, ...r]) => [V(t), D(t, d), ...r]);
 export const IRRITATE = S.IRRITATE.map(V);
 export const INTEL = S.INTEL.map(([a, b, ...r]) => [V(a), V(b), ...r]);
 export const THERMAL = S.THERMAL.map(([a, b]) => [V(a), V(b)]);
+export const ALERT = S.ALERT.map(V);
 export const CUES = Object.fromEntries(Object.entries(S.CUES).map(([k, v]) => [k, Array.isArray(v) ? v.map(V) : V(v)]));
 
 export const cameraAt = at(S.cameraAt), focusAt = at(S.focusAt), scanAt = at(S.scanAt), markersAt = at(S.markersAt);
 export const photoAt = at(S.photoAt), groundAt = at(S.groundAt), realAt = at(S.realAt), reconAt = at(S.reconAt);
 export const glitchAt = at(S.glitchAt), rageAt = at(S.rageAt), hungerAt = at(S.hungerAt), introAt = at(S.introAt);
 export const profileAt = at(S.profileAt), routeLineAt = at(S.routeLineAt), thermalAt = at(S.thermalAt);
+// 警告画面：p（出てからの秒）は動画の秒で返す
+export const alertAt = (t) => { const r = S.alertAt(storyT(t)); return { ...r, p: r.a ? t - ALERT[0] : 0 }; };
 // 行列の人を出している時間（物語の秒で 17.0〜32.0）
 export const peopleAt = (t) => { const s = storyT(t); return Math.min(1, Math.max(0, (s - 17.0) / 0.8)) * (1 - Math.min(1, Math.max(0, (s - 31.0) / 1.0))); };
 

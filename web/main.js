@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, QUEUE, STEAM } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, QUEUE, STEAM } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -419,6 +419,95 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
     }`;
   scene.add(new THREE.Mesh(merged, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs })));
 }
+// ---------- ロンドンの店先（看板・ひさし・のれん・電飾看板・のぼり） ----------
+// 店の正面は x=91（アーケード側＝西を向く）、z=520〜527。北から南を向くカメラの左手に見える
+{
+  const FX = 91, g = Math.max(0, elevation(89.5, 523));
+  const ACC = '#ff7a1a', FG = '#e9edf2', DIM = '#8d949c';
+  const texts = 'お食事処ロンドンちゃんぽんMENU本日のおすすめ喫茶履物衣料時計薬茶舗営業中';
+  await document.fonts.load('700 80px "Noto Sans JP"', texts);
+  // 看板の文字を canvas に描く（vertical=true で縦書き）
+  function signTex(lines, { w = 512, h = 256, color = FG, bg = '#060606', border = color, vertical = false } = {}) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, w, h);
+    x.strokeStyle = border; x.lineWidth = Math.max(4, w / 64); x.strokeRect(x.lineWidth, x.lineWidth, w - 2 * x.lineWidth, h - 2 * x.lineWidth);
+    x.fillStyle = color; x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (vertical) {
+      const chars = [...lines[0]], fs = Math.min(w * 0.62, (h * 0.86) / chars.length);
+      x.font = `700 ${fs}px "Noto Sans JP"`;
+      chars.forEach((ch, i) => x.fillText(ch, w / 2, h * 0.07 + fs * (i + 0.5)));
+    } else {
+      // lines: [[文字, 大きさ(高さに対する比)], ...]
+      const tot = lines.reduce((n, l) => n + l[1], 0); let y = (h - tot * h * 0.8) / 2;
+      for (const [str, r] of lines) { const fh = r * h * 0.8, fs = Math.min(fh, (w * 0.86) / [...str].length); x.font = `700 ${fs}px "Noto Sans JP"`; x.fillText(str, w / 2, y + fh / 2); y += fh; }
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  }
+  // 普段は黒地に線。サーモグラフィでは temp（明るさ＝温度）で描く
+  const fillMat = (temp) => new THREE.ShaderMaterial({ uniforms: shared, side: THREE.DoubleSide,
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uThermal; uniform float uReal; void main(){ gl_FragColor = vec4(mix(vec3(0.012) * (1.0 - uReal), vec3(${temp.toFixed(3)}), uThermal), 1.0); }` });
+  const lineMat = (hex, k = 1) => { const c = new THREE.Color(hex).multiplyScalar(k); return new THREE.ShaderMaterial({ uniforms: shared,
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uThermal; uniform float uReal; void main(){ gl_FragColor = vec4(vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}) * (1.0 - 0.8 * uThermal) * (1.0 - uReal), 1.0); }` }); };
+  const texMat = (tex, temp) => new THREE.ShaderMaterial({ uniforms: { ...shared, map: { value: tex } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform float uThermal; uniform float uReal; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(map, vUv).rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
+        gl_FragColor = vec4(mix(c * 0.92 * (1.0 - uReal), vec3(${temp.toFixed(3)} + 0.06 * l), uThermal), 1.0); }` });
+  const grp = new THREE.Group(); scene.add(grp);
+  // 箱：黒い面＋線
+  function box(cx, cy, cz, sx, sy, sz, { line = FG, k = 0.8, temp = 0.14, ry = 0, rz = 0 } = {}) {
+    const geo = new THREE.BoxGeometry(sx, sy, sz);
+    const m = new THREE.Mesh(geo, fillMat(temp)), l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(line, k));
+    for (const o of [m, l]) { o.position.set(cx, cy, cz); o.rotation.set(0, ry, rz); grp.add(o); }
+  }
+  // 看板の面（normal の向きに顔を向ける）
+  function face(tex, cx, cy, cz, w, h, dir, temp = 0.16) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), texMat(tex, temp));
+    m.position.set(cx, cy, cz); m.rotation.y = { '-x': -Math.PI / 2, '+x': Math.PI / 2, '-z': Math.PI, '+z': 0 }[dir]; grp.add(m);
+  }
+  const line = (pts, hex = FG, k = 0.8) => grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(...p))), lineMat(hex, k)));
+
+  // ひさし（店の間口いっぱい、少し前に傾ける）
+  box(FX - 0.5, g + 2.78, 523.5, 1.0, 0.1, 6.9, { k: 0.9, rz: 0.12 });
+  // 店名の看板（ひさしの上、正面）
+  face(signTex([['お食事処', 0.34], ['ロンドン', 0.62]], { w: 1024, h: 160, color: ACC }), FX - 0.03, g + 3.45, 523.5, 6.2, 0.95, '-x', 0.2);
+  // 突き出し看板（入口の北側。北から来る人に読める向き）
+  box(FX - 0.72, g + 3.95, 520.9, 1.3, 1.0, 0.1, { line: ACC, k: 1.0, temp: 0.2 });
+  const proj = signTex([['お食事処', 0.3], ['ロンドン', 0.55], ['いらっしゃいませ', 0.15]], { w: 512, h: 400, color: ACC, bg: '#0a0a0a' });
+  face(proj, FX - 0.72, g + 3.95, 520.84, 1.2, 0.92, '-z', 0.22);
+  face(proj, FX - 0.72, g + 3.95, 520.96, 1.2, 0.92, '+z', 0.22);
+  line([[FX - 1.3, g + 4.5, 520.9], [FX, g + 4.5, 520.9]], DIM);               // 吊り金具
+  // 入口（枠）とのれん
+  line([[FX - 0.02, g, 521.0], [FX - 0.02, g + 2.25, 521.0], [FX - 0.02, g + 2.25, 522.6], [FX - 0.02, g, 522.6]], FG, 0.9);
+  face(signTex([['ロンドン', 0.7]], { w: 512, h: 220, color: FG, bg: '#151515', border: '#151515' }), FX - 0.08, g + 2.0, 521.8, 1.5, 0.62, '-x', 0.45);
+  for (const z of [521.3, 521.8, 522.3]) line([[FX - 0.09, g + 1.7, z], [FX - 0.09, g + 2.3, z]], '#000', 1);     // のれんの切れ目
+  // ショーケース（料理見本）と窓
+  box(FX - 0.3, g + 0.55, 524.7, 0.6, 1.1, 2.2, { k: 0.7, temp: 0.2 });
+  face(signTex([['MENU', 0.45], ['本日のおすすめ', 0.3]], { w: 512, h: 220, color: FG }), FX - 0.61, g + 0.82, 524.7, 1.9, 0.5, '-x', 0.24);
+  line([[FX - 0.02, g + 1.2, 523.0], [FX - 0.02, g + 2.4, 523.0], [FX - 0.02, g + 2.4, 526.6], [FX - 0.02, g + 1.2, 526.6], [FX - 0.02, g + 1.2, 523.0]], FG, 0.6);
+  line([[FX - 0.02, g + 1.2, 524.8], [FX - 0.02, g + 2.4, 524.8]], FG, 0.6);
+  // 電飾の立て看板（入口の前。サーモグラフィではほんのり温かい）
+  box(FX - 0.65, g + 0.62, 520.55, 0.34, 1.24, 0.34, { line: ACC, k: 1.0, temp: 0.5 });
+  const stand = signTex(['お食事処ロンドン'], { w: 128, h: 512, color: ACC, vertical: true });
+  face(stand, FX - 0.65, g + 0.66, 520.37, 0.3, 1.16, '-z', 0.55);
+  face(stand, FX - 0.83, g + 0.66, 520.55, 0.3, 1.16, '-x', 0.55);
+  // のぼり（店の南端）
+  line([[FX - 0.9, g, 527.4], [FX - 0.9, g + 2.7, 527.4]], DIM, 1);
+  face(signTex(['ちゃんぽん'], { w: 128, h: 512, color: ACC, bg: '#0d0d0d' }), FX - 0.9 + 0.25, g + 1.75, 527.4, 0.45, 1.75, '-z', 0.16);
+  // 隣の店の突き出し看板（東側と西側。灰色で控えめに）
+  for (const [z, str] of [[531, '喫茶'], [539, '履物'], [547, '衣料'], [556, '時計']]) {
+    box(FX + 0.4 - 0.65, g + 3.8, z, 1.2, 0.7, 0.08, { line: DIM, k: 0.8 });
+    face(signTex([[str, 0.7]], { w: 256, h: 150, color: DIM }), FX + 0.4 - 0.65, g + 3.8, z - 0.05, 1.1, 0.62, '-z');
+    line([[FX + 0.4 - 0.05, g + 2.7, z - 3.5], [FX + 0.4 - 0.05, g + 2.7, z + 3.5]], DIM, 0.6);     // 隣の店のひさし
+  }
+  for (const [z, str] of [[524, '薬'], [538, '茶舗']]) {
+    box(84.3, g + 3.8, z, 1.2, 0.7, 0.08, { line: DIM, k: 0.8 });
+    face(signTex([[str, 0.7]], { w: 256, h: 150, color: DIM }), 84.3, g + 3.8, z - 0.05, 1.1, 0.62, '-z');
+  }
+}
 {
   // 湯気：店先から立ちのぼる粒（サーモグラフィのときだけ見える）
   const N = 900, P = new Float32Array(N * 3), R = new Float32Array(N);
@@ -751,6 +840,7 @@ function renderAt(t) {
   updateHud(t);
   updateMarkers(t);
   updateThermalHud(t, th);
+  updateAlert(t);
 }
 // サーモグラフィ中の表示：温度の目盛り、人の体温、湯気
 const tLabels = document.getElementById('tlabels');
@@ -758,6 +848,32 @@ const tNodes = [...[2, 4, 6].map((k) => [...QUEUE[k], k]).map(([x, z, k]) => ({ 
   { x: STEAM[0], z: STEAM[1], y: Math.max(0, elevation(STEAM[0], STEAM[1])) + 3.6, text: 'HEAT PLUME // 店内から放熱', hot: true }].map((n) => {
   const el = document.createElement('div'); el.className = 'tl' + (n.hot ? ' hot' : ''); el.textContent = n.text; tLabels.appendChild(el); return { ...n, el };
 });
+// 「集中力低下」の警告エラー画面
+const alEl = document.getElementById('alert');
+const alWins = [...alEl.querySelectorAll('.al-win')], alMain = alEl.querySelector('.al-main'), alBig = alEl.querySelector('.big');
+const alBars = [...alEl.querySelectorAll('.al-bar span')], alFill = alEl.querySelector('.fill'), alVal = alEl.querySelector('.val'), alTint = alEl.querySelector('.al-tint');
+const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+function updateAlert(t) {
+  const { a, p, out } = alertAt(t);
+  if (!a) { alEl.style.opacity = 0; return; }
+  const fr = Math.floor(t * 30);
+  // 払いのける瞬間：横にずれながらチラついて消える
+  const gone = out > 0 ? (hash(fr) < out ? 0 : 1) * (1 - out) : 1;
+  alEl.style.opacity = gone;
+  alTint.style.opacity = 0.55 + 0.45 * (Math.sin(p * Math.PI * 4.4) > 0 ? 1 : 0.35);
+  const pop = (t0) => (p < t0 ? 0 : p < t0 + 0.12 ? (Math.floor((p - t0) * 60) % 2 ? 0.3 : 1) : 1); // 出る瞬間はチラつく
+  const jx = (k, amt) => (out > 0 ? (hash(fr + k * 7) - 0.5) * 160 * out : (hash(fr + k) - 0.5) * amt);
+  alMain.style.opacity = pop(0);
+  alMain.style.transform = `translate(calc(-50% + ${jx(0, 4).toFixed(1)}px), -50%) scale(${(1 + 0.08 * Math.max(0, 1 - p / 0.15)).toFixed(3)})`;
+  alWins.forEach((w, k) => {
+    w.style.opacity = pop(0.35 + k * 0.28);
+    w.style.transform = `translate(${jx(k + 1, 3).toFixed(1)}px, ${((hash(fr + k * 3) - 0.5) * 2).toFixed(1)}px)`;
+  });
+  alBig.style.opacity = Math.floor(p * 4) % 2 ? 0.55 : 1; // 「集中力低下」を点滅
+  alBars.forEach((b, k) => { b.style.transform = `translateX(${(-(p * 140) % 300 * (k ? -1 : 1)).toFixed(1)}px)`; });
+  const f = 62 - 31 * Math.min(1, p / 0.9);
+  alFill.style.width = f.toFixed(0) + '%'; alVal.textContent = f.toFixed(0) + '%';
+}
 function updateThermalHud(t, th) {
   $('thermo').style.opacity = th > 0.5 ? 1 : 0;
   $('lowalt').style.visibility = th > 0.5 ? 'hidden' : 'visible';
