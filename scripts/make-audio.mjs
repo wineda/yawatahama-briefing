@@ -197,11 +197,14 @@ for (const t of CUES.growls) growl(t, t === CUES.growls[0] ? 1.1 : 0.7, t === CU
 // いらだちの瞬間：短いノイズ
 for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
 // 「業務外検索を検知」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
-for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12 * MIX.alarm, 0, 0.35);
+for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12 * MIX.alarm * (CUES.alert + k * 0.3 < CUES.boss ? 1 : 0.5), 0, 0.35); // 課長の連絡が来たらアラームは控えめに
 staticBurst(CUES.dismiss, 0.3, 0.2);
 // 課長に通知（短い送信音）→ 課長から着信（アラームより高い2音のチャイム）
 beep(CUES.notify, 1318.5, 0.07, 0.1, 0.2, 0.3);
 beep(CUES.boss, 1568, 0.12, 0.2, 0, 0.5); beep(CUES.boss + 0.13, 2093, 0.3, 0.2, 0, 0.7);
+// 続けざまに届く連絡：1通ごとに「ポーン」。課長は高い2音（少しずつ音を上げる）、同僚は低めの「ポコッ」
+CUES.bossMore.forEach((t, i) => { const up = 2 ** (i / 12); beep(t, 1568 * up, 0.05, 0.15, 0, 0.5); beep(t + 0.05, 2093 * up, 0.24, 0.17, 0, 0.7); });
+CUES.peerMore.forEach((t) => { beep(t, 880, 0.04, 0.15, 0, 0.4); beep(t + 0.045, 1175, 0.16, 0.15, 0, 0.6); });
 // 終了
 boom(CUES.end, 0.5, 2.5);
 beep(CUES.end + 0.2, 1760, 0.5, 0.1, 0, 0.9);

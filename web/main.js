@@ -1015,6 +1015,22 @@ const alWins = [...alEl.querySelectorAll('.al-win')], alMain = alEl.querySelecto
 const alBars = [...alEl.querySelectorAll('.al-bar span')], alFill = alEl.querySelector('.fill'), alVal = alEl.querySelector('.val'), alTint = alEl.querySelector('.al-tint');
 const alRep = alEl.querySelector('.rep'), alBoss = alEl.querySelector('.al-boss'), alBossText = document.getElementById('boss-text');
 document.getElementById('boss-name').textContent = BOSS.name;
+const alBossDim = alBoss.querySelector('.dim');
+// 続けざまに届く連絡のカード（画面のあちこちにポンポンと出る）。位置は [左%, 上%, 傾き°]
+const MORE_POS = PORTRAIT
+  ? [[28, 9, -2], [72, 14, 2.5], [30, 22, -1.5], [70, 28, -3], [26, 79, 2], [74, 82, -2], [28, 52, 1.5], [72, 56, -2.5], [50, 18, 1.5]]
+  : [[13, 44, -2], [78, 31, 2.5], [33, 12, -1.5], [22, 27, -3], [87, 47, 2], [18, 63, 2], [67, 11, 1.5], [82, 66, -2.5], [50, 21, 1.5]];
+const alMore = BOSS.more.map(([tm, text, who], i) => {
+  const el = document.createElement('div');
+  el.className = 'al-boss sub' + (who === 'peer' ? ' peer' : '') + (i === BOSS.more.length - 1 ? ' last' : '');
+  el.innerHTML = `<div class="t mono"><span>● ${who === 'peer' ? BOSS.peer : BOSS.name}</span><span class="dim">NOW</span></div><div class="msg jp"></div>`;
+  el.querySelector('.msg').textContent = text;
+  el.style.left = MORE_POS[i % MORE_POS.length][0] + '%'; el.style.top = MORE_POS[i % MORE_POS.length][1] + '%';
+  document.getElementById('al-boss-more').appendChild(el);
+  return { el, tm, rot: MORE_POS[i % MORE_POS.length][2] };
+});
+// 「ポン」と出る大きさ：小さく出て一瞬大きく膨らみ、元に戻る
+const popScale = (q) => (q < 0 ? 0 : q < 0.07 ? 0.55 + (q / 0.07) * 0.65 : q < 0.2 ? 1.2 - ((q - 0.07) / 0.13) * 0.2 : 1);
 const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 function updateAlert(t) {
   const { a, p, out } = alertAt(t);
@@ -1025,7 +1041,9 @@ function updateAlert(t) {
   alEl.style.opacity = gone;
   alTint.style.opacity = 0.55 + 0.45 * (Math.sin(p * Math.PI * 4.4) > 0 ? 1 : 0.35);
   const pop = (t0) => (p < t0 ? 0 : p < t0 + 0.12 ? (Math.floor((p - t0) * 60) % 2 ? 0.3 : 1) : 1); // 出る瞬間はチラつく
-  const jx = (k, amt) => (out > 0 ? (hash(fr + k * 7) - 0.5) * 160 * out : (hash(fr + k) - 0.5) * amt);
+  // 連絡が届くたびに画面全体が揺れる
+  const kick = [BOSS.msg, ...BOSS.more.map((m) => m[0])].reduce((s, tm) => s + (t >= tm ? Math.exp(-(t - tm) * 16) : 0), 0);
+  const jx = (k, amt) => (out > 0 ? (hash(fr + k * 7) - 0.5) * 160 * out : (hash(fr + k) - 0.5) * (amt + 26 * kick));
   alMain.style.opacity = pop(0);
   alMain.style.transform = `translate(calc(-50% + ${jx(0, 4).toFixed(1)}px), -50%) scale(${(1 + 0.08 * Math.max(0, 1 - p / 0.15)).toFixed(3)})`;
   alWins.forEach((w, k) => {
@@ -1040,9 +1058,18 @@ function updateAlert(t) {
   const boss = bossAt(t);
   alRep.style.opacity = boss.notified ? (boss.on || Math.floor(t * 8) % 2 ? 1 : 0.3) : 0;
   const bp = boss.p, rise = 1 - Math.min(1, bp / 0.18);
-  alBoss.style.opacity = boss.on ? (bp < 0.1 ? (Math.floor(bp * 60) % 2 ? 0.4 : 1) : 1) : 0;
-  alBoss.style.transform = `translate(calc(-50% + ${jx(9, 0).toFixed(1)}px), ${(rise * rise * 40).toFixed(1)}px)`;
-  alBossText.textContent = BOSS.text.slice(0, Math.max(0, Math.floor((bp - 0.2) * 26)));
+  alBoss.style.opacity = boss.on ? 1 : 0;
+  alBoss.classList.toggle('flash', boss.on && bp < 0.06);
+  alBoss.style.transform = `translate(calc(-50% + ${jx(9, 0).toFixed(1)}px), ${(rise * rise * 40).toFixed(1)}px) scale(${popScale(bp).toFixed(3)})`;
+  const unread = 1 + alMore.filter((m) => t >= m.tm && !m.el.classList.contains('peer')).length;
+  alBossDim.textContent = unread > 1 ? `未読 ${unread}` : 'NOW';
+  for (const [i, m] of alMore.entries()) {
+    const q = t - m.tm;
+    m.el.style.opacity = q < 0 ? 0 : 1;
+    m.el.classList.toggle('flash', q >= 0 && q < 0.06);
+    m.el.style.transform = `translate(calc(-50% + ${jx(20 + i, 2).toFixed(1)}px), -50%) rotate(${m.rot}deg) scale(${popScale(q).toFixed(3)})`;
+  }
+  alBossText.textContent = BOSS.text.slice(0, Math.max(0, Math.floor((bp - 0.06) * 45)));
 }
 function updateThermalHud(t, th) {
   $('thermo').style.opacity = th > 0.5 ? 1 : 0;

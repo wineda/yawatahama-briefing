@@ -141,7 +141,11 @@ export const IRRITATE = [28.05, 28.6, 29.6, 32.2];
 export const ALERT = [28.0, 29.6];
 // 警告が課長に告げ口する：notify＝「課長に通知しました」が出る時刻、msg＝課長から連絡が届く時刻（声なし・文字だけ）
 // セリフ7番（PHASES の 28.9）は、連絡を読んでから言い返す
-export const BOSS = { notify: 28.3, msg: 28.55, name: '課長', text: 'ちゃんと仕事してる？' };
+// 課長からの連絡：最初の1通のあと、課長と同僚のチャットが間隔を詰めて畳みかける（more：[時刻, 文面, 送り主]）
+// 警告が消える（ALERT の終わり＝「してるし」）までに全部届く
+export const BOSS = { notify: 28.3, msg: 28.55, name: '課長', peer: '同僚', text: 'ちゃんと仕事してる？',
+  more: [[28.70, 'なにやってんだよ笑', 'peer'], [28.82, '港の報告は？', 'boss'], [28.93, '検索ログ、全員に見えてるぞ', 'peer'], [29.03, 'いまどこ？', 'boss'],
+    [29.12, '課長キレてるって', 'peer'], [29.20, '位置情報、新町になってるけど', 'boss'], [29.27, 'ロンドンなら俺の分も', 'peer'], [29.34, '既読ついてるよね？', 'boss'], [29.41, '……ちゃんぽん？', 'boss']] };
 export const bossAt = (t) => ({ notified: t >= BOSS.notify, on: t >= BOSS.msg });
 export function alertAt(t) {
   const [a, b] = ALERT;
@@ -185,7 +189,7 @@ export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4, line: 14, lineDe
 export const routeLineAt = (t) => window_(t, 11.8, 20.5, 0.6);
 
 // 効果音のきっかけ
-export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: ALERT[0], dismiss: ALERT[1], notify: BOSS.notify, boss: BOSS.msg };
+export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: ALERT[0], dismiss: ALERT[1], notify: BOSS.notify, boss: BOSS.msg, bossMore: BOSS.more.filter((m) => m[2] === 'boss').map((m) => m[0]), peerMore: BOSS.more.filter((m) => m[2] === 'peer').map((m) => m[0]) };
 
 // ナレーションの開始時刻：各フェーズの頭から。前のセリフが終わっていなければ、その後に続ける
 // lines = data/voice/index.json の lines（{ フェーズ番号: { dur } }）

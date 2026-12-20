@@ -67,7 +67,7 @@ export const profileAt = at(S.profileAt), routeLineAt = at(S.routeLineAt), therm
 // 警告画面：p（出てからの秒）は動画の秒で返す
 export const alertAt = (t) => { const r = S.alertAt(storyT(t)); return { ...r, p: r.a ? t - ALERT[0] : 0 }; };
 // 課長からの連絡：p（届いてからの秒）は動画の秒で返す
-export const BOSS = { ...S.BOSS, notify: V(S.BOSS.notify), msg: V(S.BOSS.msg) };
+export const BOSS = { ...S.BOSS, notify: V(S.BOSS.notify), msg: V(S.BOSS.msg), more: S.BOSS.more.map(([s, text, who]) => [V(s), text, who]) };
 export const bossAt = (t) => { const r = S.bossAt(storyT(t)); return { ...r, p: r.on ? t - BOSS.msg : 0 }; };
 // 行列の人を出している時間（物語の秒で 17.0〜32.0）
 export const peopleAt = (t) => { const s = storyT(t); return Math.min(1, Math.max(0, (s - 17.0) / 0.8)) * (1 - Math.min(1, Math.max(0, (s - 31.0) / 1.0))); };
