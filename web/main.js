@@ -391,6 +391,11 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
 // ---------- ロンドンの前の行列（人）と湯気 ----------
 // 行列はサーモグラフィのときだけ見える（普段のグレーの画面は建物の形だけ）
 let peopleMesh;
+const walkGroup = new THREE.Group(), walkers = [];
+// 通りを歩く人 [基準の位置 z, 中心線からの横ずれ, 向き(+1:奥へ / -1:手前へ), ポーズ, 番号, 速さ m/s]
+const WALKERS = [[527.5, -1.5, -1, 3, 21, 1.1], [535, -0.2, 1, 0, 22, 1.0], [544, -1.3, -1, 2, 23, 1.2], [552, 0.6, 1, 3, 24, 1.15], [559, -0.7, -1, 1, 25, 0.9], [566, 1.3, 1, 3, 26, 1.25], [571, -1.8, -1, 0, 27, 1.05]];
+// アーケード（南北）の中心線の x を z から求める
+const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length - 1; i++) { const [x1, z1] = L[i], [x2, z2] = L[i + 1]; if ((z - z1) * (z - z2) <= 0) return x1 + ((x2 - x1) * (z - z1)) / (z2 - z1); } return L[0][0]; };
 // 普段は白い線の人型。サーモグラフィでは体温で明るく光る
 {
   // 人体を部位ごとの形で作る（頭・首・胴・腰・腕・手・脚・足）。部位ごとに温度を持たせる
@@ -414,11 +419,8 @@ let peopleMesh;
     add(new THREE.SphereGeometry(r1 * 1.02, 10, 8).translate(...b), temp, M, k);
   };
   const ellip = (c, r, temp, M, k) => add(new THREE.SphereGeometry(1, 16, 12).scale(...r).translate(...c), temp, M, k);
-  QUEUE.forEach(([x, z], k) => {
-    const g = Math.max(0, elevation(x, z)), s = 0.94 + ((k * 37) % 7) * 0.018;          // 身長のばらつき
-    const face = -Math.PI / 2 + ((k % 3) - 1) * 0.3;                                    // 店の方（東）を向く
-    const M = new THREE.Matrix4().compose(new THREE.Vector3(x, g, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, face, 0)), new THREE.Vector3(s, s, s));
-    const pose = k % 4;                       // 0:スマホを見る 1:腕を組む 2:手提げ袋 3:手を下ろす
+  // 1人分を組み立てる。walk に歩く位相（ラジアン）を渡すと、脚と腕を振った歩き姿になる
+  function person(M, k, pose, walk = null) {
     const wide = k % 2 ? 1.06 : 0.96;         // 体格
     // 頭（顔と髪）・首
     ellip([0, 1.58, 0.01], [0.085, 0.11, 0.095], T.face, M, k);
@@ -433,16 +435,30 @@ let peopleMesh;
     ellip([sh, 1.36, 0], [0.06, 0.055, 0.06], T.torso, M, k);
     // 脚（左右）・足
     for (const sx of [-1, 1]) {
-      const hx = sx * 0.09, st = sx * (k % 3 === 0 ? 0.06 : 0.0);
-      limb([hx, 0.88, 0], [hx + st * 0.5, 0.48, 0.02], 0.075, 0.055, T.leg, M, k);
-      limb([hx + st * 0.5, 0.48, 0.02], [hx + st, 0.08, -0.01], 0.055, 0.04, T.leg, M, k);
-      ellip([hx + st, 0.04, 0.06], [0.05, 0.04, 0.12], T.foot, M, k);
+      const hx = sx * 0.09;
+      if (walk !== null) {
+        const sw = Math.sin(walk + (sx > 0 ? 0 : Math.PI));           // +1：前に出た脚
+        const fz = sw * 0.3, lift = Math.max(0, -Math.cos(walk + (sx > 0 ? 0 : Math.PI))) * 0.12;
+        const kz = fz * 0.5 + 0.06, ky = 0.48 + lift * 0.5;
+        limb([hx, 0.88, 0], [hx, ky, kz], 0.075, 0.055, T.leg, M, k);
+        limb([hx, ky, kz], [hx, 0.08 + lift, fz], 0.055, 0.04, T.leg, M, k);
+        ellip([hx, 0.04 + lift, fz + 0.06], [0.05, 0.04, 0.12], T.foot, M, k);
+      } else {
+        const st = sx * (k % 3 === 0 ? 0.06 : 0.0);
+        limb([hx, 0.88, 0], [hx + st * 0.5, 0.48, 0.02], 0.075, 0.055, T.leg, M, k);
+        limb([hx + st * 0.5, 0.48, 0.02], [hx + st, 0.08, -0.01], 0.055, 0.04, T.leg, M, k);
+        ellip([hx + st, 0.04, 0.06], [0.05, 0.04, 0.12], T.foot, M, k);
+      }
     }
-    // 腕（ポーズ別）
+    // 腕（ポーズ別。歩く人は脚と逆に振る）
     for (const sx of [-1, 1]) {
       const S = [sx * sh, 1.36, 0];
       let E, W;
-      if (pose === 0 && sx === 1) { E = [sx * 0.2, 1.12, 0.1]; W = [sx * 0.08, 1.2, 0.3]; }          // スマホを持つ手
+      if (walk !== null && !(pose === 0 && sx === 1) && !(pose === 2 && sx === -1)) {
+        const sw = -Math.sin(walk + (sx > 0 ? 0 : Math.PI)) * 0.2;
+        E = [sx * 0.23, 1.1, sw * 0.6]; W = [sx * 0.24, 0.87, sw + 0.03];
+      }
+      else if (pose === 0 && sx === 1) { E = [sx * 0.2, 1.12, 0.1]; W = [sx * 0.08, 1.2, 0.3]; }          // スマホを持つ手
       else if (pose === 0) { E = [sx * 0.2, 1.12, 0.1]; W = [sx * 0.05, 1.18, 0.29]; }
       else if (pose === 1) { E = [sx * 0.22, 1.12, 0.08]; W = [-sx * 0.1, 1.2, 0.17]; }               // 腕を組む
       else if (pose === 2 && sx === -1) { E = [sx * 0.24, 1.1, -0.01]; W = [sx * 0.26, 0.86, 0.0]; } // 袋を提げる
@@ -454,14 +470,29 @@ let peopleMesh;
     if (pose === 0) add(new THREE.BoxGeometry(0.07, 0.13, 0.012).rotateX(-0.9).translate(0.02, 1.24, 0.32), T.phone, M, k); // スマホ（画面が温かい）
     if (pose === 2) add(new THREE.BoxGeometry(0.1, 0.32, 0.28).translate(-0.27, 0.68, 0.0), T.bag, M, k);              // 手提げ袋
     if (k % 5 === 4) ellip([0.0, 1.2, -0.16], [0.15, 0.2, 0.08], T.bag, M, k);                                         // リュック
-  });
-  const merged = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'aKind', 'aSeed']) {
-    const arrs = parts.map((g) => g.attributes[name].array), size = parts[0].attributes[name].itemSize;
-    const all = new Float32Array(arrs.reduce((n, a) => n + a.length, 0));
-    let o = 0; for (const a of arrs) { all.set(a, o); o += a.length; }
-    merged.setAttribute(name, new THREE.BufferAttribute(all, size));
   }
+  QUEUE.forEach(([x, z], k) => {
+    const g = Math.max(0, elevation(x, z)), s = 0.94 + ((k * 37) % 7) * 0.018;          // 身長のばらつき
+    const face = -Math.PI / 2 + ((k % 3) - 1) * 0.3;                                    // 店の方（東）を向く
+    const M = new THREE.Matrix4().compose(new THREE.Vector3(x, g, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, face, 0)), new THREE.Vector3(s, s, s));
+    person(M, k, k % 4);                      // 0:スマホを見る 1:腕を組む 2:手提げ袋 3:手を下ろす
+  });
+  // 通りで立ち止まっている人（店をのぞく・立ち話）
+  for (const [z, dx, face, pose, k] of [[541, -2.4, Math.PI * 0.5, 3, 11], [549.5, 1.9, -Math.PI * 0.4, 0, 12], [550.2, 1.2, Math.PI * 0.6, 3, 13]]) {
+    const x = arcadeX(z) + dx, g = Math.max(0, elevation(x, z)), s = 0.95 + (k % 3) * 0.03;
+    person(new THREE.Matrix4().compose(new THREE.Vector3(x, g, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, face, 0)), new THREE.Vector3(s, s, s)), k, pose);
+  }
+  const mergeParts = (list) => {
+    const merged = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'aKind', 'aSeed']) {
+      const arrs = list.map((g) => g.attributes[name].array), size = list[0].attributes[name].itemSize;
+      const all = new Float32Array(arrs.reduce((n, a) => n + a.length, 0));
+      let o = 0; for (const a of arrs) { all.set(a, o); o += a.length; }
+      merged.setAttribute(name, new THREE.BufferAttribute(all, size));
+    }
+    return merged;
+  };
+  const merged = mergeParts(parts);
   const vs = /* glsl */`attribute float aKind; attribute float aSeed; varying float vKind; varying float vSeed; varying vec3 vN; varying vec3 vV;
     void main() { vKind = aKind; vSeed = aSeed; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
   // aKind に部位の温度が入っている。輪郭（rim）ほど少し冷たく見えるので立体感が出る
@@ -472,8 +503,20 @@ let peopleMesh;
       float temp = vKind + 0.03 * sin(uTime * 3.0 + vSeed * 1.7) - 0.16 * rim;
       gl_FragColor = vec4(mix(normal_ * uPeople * (1.0 - uReal), vec3(temp) * uPeople, uThermal), 1.0);
     }`;
-  peopleMesh = new THREE.Mesh(merged, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs }));
+  const pMat = new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs });
+  peopleMesh = new THREE.Mesh(merged, pMat);
   scene.add(peopleMesh);
+  // 通りを歩く人：歩く姿を4コマ作っておき、進んだ距離に合わせて切り替える
+  WALKERS.forEach(([z0, dx, dir, pose, k, v]) => {
+    const frames = [0, 1, 2, 3].map((q) => {
+      parts.length = 0;
+      person(new THREE.Matrix4().makeScale(0.97 + (k % 4) * 0.02, 0.97 + (k % 4) * 0.02, 0.97 + (k % 4) * 0.02), k, pose, (q * Math.PI) / 2);
+      const m = new THREE.Mesh(mergeParts(parts), pMat);
+      m.frustumCulled = false; walkGroup.add(m); return m;
+    });
+    walkers.push({ z0, dx, dir, v, frames });
+  });
+  scene.add(walkGroup);
 }
 // ---------- ロンドンの店先（看板・ひさし・のれん・電飾看板・のぼり） ----------
 // 店の正面は x=91（アーケード側＝西を向く）、z=520〜527。北から南を向くカメラの左手に見える
@@ -968,6 +1011,17 @@ function renderAt(t) {
   const s = scanAt(t, poiLocal);
   shared.uScan.value.set(s.x, s.z, s.r, s.a);
   peopleMesh.visible = th > 0.02; // 行列はサーモグラフィのときだけ
+  walkGroup.visible = peopleMesh.visible;
+  if (walkGroup.visible) for (const w of walkers) {
+    const d = w.v * (t - 22.9), z = w.z0 + w.dir * d, x = arcadeX(z) + w.dx;                 // 22.9秒ごろを基準に前後へ歩く
+    const q = ((Math.floor(Math.abs(d) / 0.35) % 4) + 4) % 4;                                  // 0.35m 進むごとにコマを送る
+    const step = Math.abs(Math.sin((Math.abs(d) / 0.35) * Math.PI * 0.5));
+    w.frames.forEach((m, i) => {
+      m.visible = i === q;
+      m.position.set(x, Math.max(0, elevation(x, z)) + 0.015 * step, z);
+      m.rotation.y = w.dir > 0 ? 0.08 : Math.PI + 0.08;
+    });
+  }
   composer.render();
   updateHud(t);
   updateMarkers(t);
@@ -977,7 +1031,7 @@ function renderAt(t) {
 }
 // サーモグラフィ中の表示：温度の目盛り、人の体温、湯気
 const tLabels = document.getElementById('tlabels');
-const tNodes = [...[0, 1, 3].map((k) => [...QUEUE[k], k]).map(([x, z, k], j) => ({ x, z, y: Math.max(0, elevation(x, z)) + 1.9 + j * 0.45, text: `${(36.1 + ((k * 7) % 9) / 10).toFixed(1)}°C` })),
+const tNodes = [...[0, 3].map((k) => [...QUEUE[k], k]).map(([x, z, k], j) => ({ x, z, y: Math.max(0, elevation(x, z)) + 1.9 + j * 0.45, text: `${(36.1 + ((k * 7) % 9) / 10).toFixed(1)}°C` })),
   { x: STEAM[0], z: STEAM[1], y: Math.max(0, elevation(STEAM[0], STEAM[1])) + 3.6, text: 'HEAT PLUME // 店内から放熱', hot: true }].map((n) => {
   const el = document.createElement('div'); el.className = 'tl' + (n.hot ? ' hot' : ''); el.textContent = n.text; tLabels.appendChild(el); return { ...n, el };
 });
