@@ -1116,6 +1116,8 @@ const alBars = [...alEl.querySelectorAll('.al-bar span')], alFill = alEl.querySe
 const alRep = alEl.querySelector('.rep'), alBoss = alEl.querySelector('.al-boss'), alBossText = document.getElementById('boss-text');
 document.getElementById('boss-name').textContent = BOSS.name;
 const alBossDim = alBoss.querySelector('.dim');
+// ショート版の任務は「愛媛県八幡浜市の調査」
+if (SHORT) for (const el of alEl.querySelectorAll('.al-win .b, .al-main .b')) el.innerHTML = el.innerHTML.replace('八幡浜港 周辺調査', '愛媛県八幡浜市 調査').replace('港 0回', '調査 0回');
 // 続けざまに届く連絡のカード（画面のあちこちにポンポンと出る）。位置は [左%, 上%, 傾き°]
 const MORE_POS = PORTRAIT
   ? [[28, 9, -2], [72, 14, 2.5], [30, 22, -1.5], [70, 28, -3], [26, 79, 2], [74, 82, -2], [28, 52, 1.5], [72, 56, -2.5], [50, 18, 1.5]]

@@ -240,10 +240,14 @@ export const STEAM = [88.6, 519.6]; // 店の入口（アーケード側）
 
 // ---------- ショート版（?cut=short）：約30秒。声は今の8本から切り出して使う（data/voice/short） ----------
 // 冒頭は AI にプロンプトを打ち込むところから（動画の秒。この間、物語の時間は止まっている）
-export const PROMPT = { len: 2.8, lines: [['八幡浜港を調査して。', 0.35, 0.95], ['ついでに、うまいちゃんぽん屋も。', 1.2, 2.2]], enter: 2.4 };
+export const PROMPT = { len: 2.8, lines: [['愛媛県八幡浜市を調査して。', 0.35, 1.05], ['ついでに、うまいちゃんぽん屋も。', 1.2, 2.2]], enter: 2.4 };
 if (SHORT) {
-  const L = { 1: '八幡浜港の調査ね。', 2: 'っていうか、ちゃんぽん屋多くない？', 3: 'ちょっと寄り道。', 5: 'うわ、もう並んでる。', 6: '……反則でしょ。' };
+  // 任務は「愛媛県八幡浜市の調査」。港の調査と言っている1番の声は使わない
+  const L = { 1: '', 2: 'っていうか、ちゃんぽん屋多くない？', 3: 'ちょっと寄り道。', 5: 'うわ、もう並んでる。', 6: '……反則でしょ。' };
   const T = { 5: 19.9, 6: 24.4 };
-  for (const p of PHASES) { if (L[p.no]) p.line = L[p.no]; if (T[p.no]) p.t = T[p.no]; }
+  for (const p of PHASES) { if (L[p.no] !== undefined) p.line = L[p.no]; if (T[p.no]) p.t = T[p.no]; }
+  PHASES.find((p) => p.no === 1).title = '任務：愛媛県八幡浜市 調査';
+  PHASES.find((p) => p.no === 8).body = 'オペレーター離席 ／ 八幡浜市 調査：未完了';
+  BOSS.more.find((m) => m[1] === '港の報告は？')[1] = '調査の報告は？';
   Object.assign(CUES, { growls: [27.8] });
 }
