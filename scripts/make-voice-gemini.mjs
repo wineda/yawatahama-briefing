@@ -32,7 +32,7 @@ const yomi = (t) => Object.entries(READING).reduce((x, [k, v]) => x.split(k).joi
 const LINES = PHASES.filter((p) => p.line).map((p) => ({ no: p.no, text: yomi((p.say || p.line).replace(/…+/g, '…')) }));
 // 逆に、ひらがなだと発音が崩れる語は TTS に渡すときだけ漢字に戻す（チェックはひらがなの読みのまま）
 // しゅうちゅう：ひらがなで渡すと「しちじ」のように聞こえることが続いた
-const SPEAK = { 'しゅうちゅう': '集中' };
+const SPEAK = { 'しゅうちゅうりょくていか': '集中力低下', 'しゅうちゅう': '集中' };
 const speakable = (t) => Object.entries(SPEAK).reduce((x, [k, v]) => x.split(k).join(v), t);
 
 // 全セリフ共通の声（3.8 系は文の指示を読み上げてしまうので、角かっこの短い英語タグで渡す）
