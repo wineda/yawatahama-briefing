@@ -144,8 +144,8 @@ whoosh(0.0, 3.0, 120, 1800, 0.18, 0.5);
 for (const p of PHASES) {
   if (p.no === 0) continue;
   beep(p.t, 1318.5, 0.09, 0.14, -0.2); beep(p.t + 0.1, 1975.5, 0.14, 0.14, 0.2);
-  for (let i = 0; i < p.title.length; i++) tick(p.t + i / TYPE_RATE.title, 0.06 * MIX.type);
-  for (let i = 0; i < p.body.length; i++) if (i % 3 === 0) tick(p.t + TYPE_RATE.bodyDelay + i / TYPE_RATE.body, 0.035 * MIX.type);
+  // 字幕（セリフ）の文字送り音
+  for (let i = 0; i < p.line.length; i++) tick(p.t + TYPE_RATE.lineDelay + i / TYPE_RATE.line, 0.05 * MIX.type);
 }
 { const g0 = G; G *= MIX.scan; for (const [t0] of SCANS) scanSweep(t0); G = g0; }
 // 本物の写真に切り替わる瞬間：短いノイズ（電波の乱れ）

@@ -6,14 +6,14 @@ export const DURATION = 37;
 
 // テロップ。{B} は建物の棟数に置き換わる
 export const PHASES = [
-  { t: 0, no: 0, code: 'INIT', title: '', body: '' },
-  { t: 3.5, no: 1, code: 'APPROACH', title: '宇和海より八幡浜湾へ進入', body: '西方海上から港湾区域へ接近。地形：国土地理院 5mメッシュ標高' },
-  { t: 7.5, no: 2, code: 'PORT', title: '八幡浜港・道の駅 八幡浜みなっと', body: '港湾エリアを捕捉。九州へのフェリー航路を持つ海の玄関口' },
-  { t: 11.6, no: 3, code: 'CITY', title: '市街地 新町へ降下', body: '中心市街地を走査。解析範囲内の建物 {B} 棟' },
-  { t: 14.6, no: 4, code: 'GROUND', title: '地上走査 ― 新町アーケードへ', body: '高度 5m。通りを北上し、商店街のアーケードへ進入' },
-  { t: 19.2, no: 5, code: 'CHAMPON', title: '八幡浜ちゃんぽん 名店照合', body: 'ロンドン → 丸山 → イーグル の順に確認' },
-  { t: 28.0, no: 6, code: 'TERRAIN', title: '向灘 段々畑エリア 標高解析', body: '湾に面した急斜面の段々畑。南北の断面を計測' },
-  { t: 33.5, no: 7, code: 'COMPLETE', title: 'ブリーフィング終了', body: '作戦区域の把握を完了。以上' },
+  { t: 0, no: 0, code: 'INIT', title: '', body: '', line: '' },
+  { t: 3.5, no: 1, code: 'APPROACH', title: '宇和海より八幡浜湾へ進入', body: '西方海上から港湾区域へ接近。地形：国土地理院 5mメッシュ標高', line: '西から湾に入る。目標は、八幡浜。' },
+  { t: 7.5, no: 2, code: 'PORT', title: '八幡浜港・道の駅 八幡浜みなっと', body: '港湾エリアを捕捉。九州へのフェリー航路を持つ海の玄関口', line: '港を確認。九州への玄関口だ。' },
+  { t: 11.6, no: 3, code: 'CITY', title: '市街地 新町へ降下', body: '中心市街地を走査。解析範囲内の建物 {B} 棟', line: '市街地へ降りる。建物 {B} 棟を解析。' },
+  { t: 14.6, no: 4, code: 'GROUND', title: '地上走査 ― 新町アーケードへ', body: '高度 5m。通りを北上し、商店街のアーケードへ進入', line: '高度5m。アーケードへ入る。' },
+  { t: 19.2, no: 5, code: 'CHAMPON', title: '八幡浜ちゃんぽん 名店照合', body: 'ロンドン → 丸山 → イーグル の順に確認', line: 'ちゃんぽんの名店を、三つ照合する。' },
+  { t: 28.0, no: 6, code: 'TERRAIN', title: '向灘 段々畑エリア 標高解析', body: '湾に面した急斜面の段々畑。南北の断面を計測', line: '最後は向灘。段々畑の斜面だ。' },
+  { t: 33.5, no: 7, code: 'COMPLETE', title: 'ブリーフィング終了', body: '作戦区域の把握を完了。以上', line: '以上で、ブリーフィングを終える。' },
 ];
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -23,7 +23,7 @@ const window_ = (t, a, b, fade = 0.4) => Math.min(ramp(t, a, a + fade), 1 - ramp
 
 // ---------- 地上ルート ----------
 // 建物データから計測した通りの中心線（南の川 → 南北の通り → 東西アーケードを東へ → 南北アーケードを北へ）
-const ROUTE = [
+export const ROUTE = [
   [-31, 640], [-31, 600], [-29, 584], [-22, 575], [-10, 573.6],
   [80, 573.4], [86, 571], [88.8, 562], [89, 550], [86.5, 520], [85, 505], [83.5, 490], [82, 475],
   [79.5, 455], [78, 430], [76.8, 400], [76.8, 340], [77, 300],
@@ -96,7 +96,7 @@ export const photoAt = (t) => 0.3 + 0.25 * ramp(t, 6, 9) + 0.3 * window_(t, 11, 
 // 強調する範囲
 const FOCUS = [
   { a: 7.8, b: 11.6, poi: 'minatto', r: 380 },
-  { a: 11.6, b: 27.2, poi: 'shinmachi', r: 300 },
+  { a: 11.6, b: 14.8, poi: 'shinmachi', r: 220 },
   { a: 28.2, b: 35.1, poi: 'mukainada', r: 420 },
 ];
 export function focusAt(t, P) {
@@ -156,7 +156,9 @@ export const introAt = (t) => window_(t, 0.3, 3.4, 0.6);
 export const profileAt = (t) => ({ a: window_(t, 28.8, 36.3, 0.5), prog: ramp(t, 29.0, 31.5) });
 
 // テロップの文字送りの速さ（文字/秒）。効果音のタイプ音もこれに合わせる
-export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4 };
+export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4, line: 14, lineDelay: 0.2 };
+// 地上ルートの点線（オレンジ）を見せる時間
+export const routeLineAt = (t) => window_(t, 11.8, 27.4, 0.6);
 
 // 効果音のきっかけ
 export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, profile: [29.0, 31.5], end: 33.5, kickEnd: 33.5 };

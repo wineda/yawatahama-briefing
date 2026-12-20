@@ -1,107 +1,132 @@
+/* 参考動画にならった配色：黒地に白い細字。オレンジ（--acc）は要所のアクセントだけ */
 :root {
-  --cyan: #ff8c1a; /* 基本色（オレンジ） */
-  --cyan-dim: rgba(255, 140, 26, 0.45);
-  --amber: #fff4e6; /* 強調色（白） */
-  --bg: #050403;
-  --u: calc(var(--h, 720px) / 720); /* 720p を基準に拡大縮小 */
+  --fg: #e9edf2;                        /* 基本の文字・線（白） */
+  --fg-dim: rgba(233, 237, 242, 0.5);
+  --line: rgba(233, 237, 242, 0.45);
+  --acc: #ff7a1a;                       /* アクセント（オレンジ） */
+  --bg: #060607;
+  --u: calc(var(--h, 720px) / 720);     /* 720p を基準に拡大縮小 */
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); overflow: hidden; }
-body { font-family: 'Noto Sans JP', sans-serif; color: var(--cyan); }
-.mono { font-family: 'JetBrains Mono', monospace; }
+body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg); }
+.mono { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; }
+.jp { font-family: 'Noto Sans JP', sans-serif; }
 .dim { opacity: 0.55; }
+.acc { color: var(--acc); }
+.k { font-size: calc(10 * var(--u)); letter-spacing: 0.2em; color: var(--fg-dim); }
 
 #stage { position: relative; width: var(--w, 1280px); height: var(--h, 720px); overflow: hidden; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hud, #markers, .fx { position: absolute; inset: 0; pointer-events: none; }
+.hud { text-shadow: 0 0 calc(4 * var(--u)) rgba(0, 0, 0, 0.9); }
 
-/* 四隅の枠 */
-.corner { position: absolute; width: calc(46 * var(--u)); height: calc(46 * var(--u)); border: calc(2 * var(--u)) solid var(--cyan-dim); }
-.corner.tl { left: calc(18 * var(--u)); top: calc(18 * var(--u)); border-right: 0; border-bottom: 0; }
-.corner.tr { right: calc(18 * var(--u)); top: calc(18 * var(--u)); border-left: 0; border-bottom: 0; }
-.corner.bl { left: calc(18 * var(--u)); bottom: calc(18 * var(--u)); border-right: 0; border-top: 0; }
-.corner.br { right: calc(18 * var(--u)); bottom: calc(18 * var(--u)); border-left: 0; border-top: 0; }
+/* 四隅の枠（細い白） */
+.corner { position: absolute; width: calc(22 * var(--u)); height: calc(22 * var(--u)); border: 1px solid var(--line); }
+.corner.tl { left: calc(30 * var(--u)); top: calc(30 * var(--u)); border-right: 0; border-bottom: 0; }
+.corner.tr { right: calc(30 * var(--u)); top: calc(30 * var(--u)); border-left: 0; border-bottom: 0; }
+.corner.bl { left: calc(30 * var(--u)); bottom: calc(30 * var(--u)); border-right: 0; border-top: 0; }
+.corner.br { right: calc(30 * var(--u)); bottom: calc(30 * var(--u)); border-left: 0; border-top: 0; }
 
-.panel { position: absolute; text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 140, 26, 0.6); }
-.tag { font-family: 'JetBrains Mono', monospace; font-size: calc(11 * var(--u)); letter-spacing: 0.18em; }
+.big { font-size: calc(28 * var(--u)); font-weight: 700; letter-spacing: 0.06em; line-height: 1.15; }
+.s { font-size: calc(10 * var(--u)); line-height: 1.6; letter-spacing: 0.08em; }
+.s.jp { font-size: calc(11 * var(--u)); letter-spacing: 0.04em; }
 
-#topleft { left: calc(40 * var(--u)); top: calc(36 * var(--u)); }
-#topleft .title { font-size: calc(34 * var(--u)); font-weight: 700; letter-spacing: 0.08em; margin-top: calc(4 * var(--u)); }
-#topleft .title .en { font-family: 'JetBrains Mono', monospace; font-size: calc(14 * var(--u)); font-weight: 400; letter-spacing: 0.3em; opacity: 0.75; margin-left: calc(8 * var(--u)); }
-#topleft .sub { font-family: 'JetBrains Mono', monospace; font-size: calc(11 * var(--u)); letter-spacing: 0.22em; opacity: 0.6; }
-#topleft .rec { margin-top: calc(10 * var(--u)); font-family: 'JetBrains Mono', monospace; font-size: calc(12 * var(--u)); color: #ff5252; text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 82, 82, 0.7); }
-#topleft .rec .dot { display: inline-block; width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: #ff5252; margin-right: calc(6 * var(--u)); }
-#topleft .rec #clock { color: var(--cyan); margin-left: calc(10 * var(--u)); text-shadow: none; }
+#tl { position: absolute; left: calc(62 * var(--u)); top: calc(52 * var(--u)); }
+#tl .big { margin-bottom: calc(8 * var(--u)); }
+#ph-no { margin-top: calc(6 * var(--u)); color: var(--fg); }
 
-#topright { right: calc(40 * var(--u)); top: calc(40 * var(--u)); font-size: calc(13 * var(--u)); width: calc(210 * var(--u)); }
-#topright > div { display: flex; justify-content: space-between; line-height: 1.55; }
-#topright .k { opacity: 0.55; letter-spacing: 0.2em; }
-#topright .bar { margin-top: calc(6 * var(--u)); height: calc(4 * var(--u)); background: rgba(255, 140, 26, 0.15); display: block; }
-#topright #altbar { height: 100%; background: var(--cyan); width: 0; box-shadow: 0 0 calc(8 * var(--u)) var(--cyan); }
+#tr { position: absolute; right: calc(62 * var(--u)); top: calc(52 * var(--u)); text-align: right; }
+#tr .acc { font-size: calc(11 * var(--u)); line-height: 1.6; letter-spacing: 0.08em; }
+#tr .s.dim { margin-bottom: calc(14 * var(--u)); }
 
-#phase { left: calc(40 * var(--u)); bottom: calc(46 * var(--u)); width: calc(560 * var(--u)); border-left: calc(3 * var(--u)) solid var(--amber); padding-left: calc(14 * var(--u)); }
-#phase-no { color: var(--amber); font-size: calc(12 * var(--u)); letter-spacing: 0.3em; text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 140, 26, 0.7); }
-#phase-title { font-size: calc(24 * var(--u)); font-weight: 700; margin-top: calc(2 * var(--u)); letter-spacing: 0.05em; min-height: 1.4em; }
-#phase-body { font-size: calc(14 * var(--u)); opacity: 0.85; margin-top: calc(2 * var(--u)); min-height: 1.6em; }
+/* 上部中央の方位テープ */
+#tape { position: absolute; left: 50%; top: calc(26 * var(--u)); width: calc(440 * var(--u)); height: calc(34 * var(--u)); transform: translateX(-50%); overflow: visible; }
+#tape text { font-family: 'JetBrains Mono', monospace; font-size: 9px; fill: var(--fg-dim); text-anchor: middle; }
+#tape line { stroke: var(--line); stroke-width: 1; }
+#tape .acc-t { fill: var(--acc); }
+#tape rect { fill: none; stroke: var(--acc); stroke-width: 1; }
 
-#minimap { right: calc(40 * var(--u)); bottom: calc(46 * var(--u)); }
-#mm { display: block; margin-top: calc(4 * var(--u)); width: calc(220 * var(--u)); border: 1px solid var(--cyan-dim); }
+/* 左右の目盛り */
+#scale-l, #scale-r { position: absolute; top: 50%; width: calc(60 * var(--u)); height: calc(300 * var(--u)); transform: translateY(-50%); overflow: visible; }
+#scale-l { left: calc(62 * var(--u)); }
+#scale-r { right: calc(62 * var(--u)); }
+#scale-l line, #scale-r line { stroke: var(--line); stroke-width: 1; }
+#scale-l text, #scale-r text { font-family: 'JetBrains Mono', monospace; font-size: 8px; fill: var(--fg-dim); }
+#scale-r .acc-l { stroke: var(--acc); }
+#altread { position: absolute; right: calc(140 * var(--u)); top: 50%; transform: translateY(-50%); text-align: right; font-size: calc(13 * var(--u)); }
 
-#profile { right: calc(290 * var(--u)); bottom: calc(46 * var(--u)); width: calc(330 * var(--u)); opacity: 0; }
-#prof-svg { width: 100%; height: calc(120 * var(--u)); border: 1px solid var(--cyan-dim); background: rgba(5, 4, 3, 0.55); margin-top: calc(4 * var(--u)); }
-#prof-svg text { font-family: 'JetBrains Mono', monospace; font-size: 9px; fill: var(--cyan); }
+/* 左下：候補リスト */
+#cand { position: absolute; left: calc(62 * var(--u)); bottom: calc(52 * var(--u)); width: calc(300 * var(--u)); }
+#cand .k { font-size: calc(12 * var(--u)); color: var(--fg); margin-bottom: calc(8 * var(--u)); }
+#cand-rows .row { display: flex; font-size: calc(10 * var(--u)); line-height: 1.75; color: var(--fg-dim); }
+#cand-rows .row .i { width: 2.6em; }
+#cand-rows .row .n { flex: 1; font-family: 'Noto Sans JP', sans-serif; }
+#cand-rows .row .d { width: 6em; text-align: right; }
+#cand-rows .row.on { color: var(--acc); }
+#cand-rows .row.done { color: rgba(233, 237, 242, 0.28); }
 
-#intro { position: absolute; left: 0; right: 0; top: 36%; padding: calc(18 * var(--u)) 0; text-align: center; opacity: 0; background: linear-gradient(to right, transparent, rgba(5, 4, 3, 0.75) 25%, rgba(5, 4, 3, 0.75) 75%, transparent); }
-#intro .l1 { font-family: 'JetBrains Mono', monospace; font-size: calc(20 * var(--u)); letter-spacing: 0.6em; }
-#intro .l1 b { color: var(--amber); text-shadow: 0 0 calc(10 * var(--u)) rgba(255, 140, 26, 0.8); }
-#intro .l2 { font-size: calc(30 * var(--u)); font-weight: 700; letter-spacing: 0.3em; margin-top: calc(10 * var(--u)); text-shadow: 0 0 calc(12 * var(--u)) rgba(255, 140, 26, 0.8); }
+/* 右下：FOV / ROLL / HDG */
+#br { position: absolute; right: calc(62 * var(--u)); bottom: calc(52 * var(--u)); display: flex; gap: calc(34 * var(--u)); }
+#br .v { font-size: calc(18 * var(--u)); margin-top: calc(2 * var(--u)); }
 
-#credit { position: absolute; left: 0; right: 0; bottom: calc(14 * var(--u)); text-align: center; font-size: calc(10 * var(--u)); opacity: 0.6; }
+/* 下部中央：字幕（セリフ） */
+#sub { position: absolute; left: 0; right: 0; bottom: calc(62 * var(--u)); text-align: center; font-size: calc(19 * var(--u)); }
+#sub .spk { color: var(--acc); font-size: calc(10 * var(--u)); letter-spacing: 0.1em; margin-right: calc(14 * var(--u)); vertical-align: middle; }
+#sub-text { font-weight: 700; letter-spacing: 0.06em; }
 
-/* 地点マーカー */
-.marker { position: absolute; left: 0; top: 0; will-change: transform; }
-.marker .box { position: absolute; transform: translate(-50%, -50%); border: calc(1.5 * var(--u)) solid var(--amber); box-shadow: 0 0 calc(8 * var(--u)) rgba(255, 140, 26, 0.7); }
-.marker .box::before, .marker .box::after { content: ''; position: absolute; left: 50%; top: 50%; background: var(--amber); }
-.marker .box::before { width: calc(5 * var(--u)); height: calc(5 * var(--u)); transform: translate(-50%, -50%); border-radius: 50%; }
-.marker .label { position: absolute; white-space: nowrap; background: rgba(5, 4, 3, 0.62); padding: calc(4 * var(--u)) calc(8 * var(--u)); border-left: calc(2 * var(--u)) solid var(--amber); color: var(--amber); text-shadow: 0 0 calc(6 * var(--u)) rgba(255, 140, 26, 0.8); }
-.marker .label .n { font-size: calc(17 * var(--u)); font-weight: 700; }
-.marker .label .e { font-family: 'JetBrains Mono', monospace; font-size: calc(10 * var(--u)); letter-spacing: 0.2em; }
-.marker .label .c { font-family: 'JetBrains Mono', monospace; font-size: calc(10 * var(--u)); opacity: 0.85; }
-.marker .leader { position: absolute; height: 1px; background: var(--amber); transform-origin: 0 0; }
+#profile { position: absolute; right: calc(62 * var(--u)); bottom: calc(120 * var(--u)); width: calc(300 * var(--u)); opacity: 0; }
+#prof-svg { width: 100%; height: calc(110 * var(--u)); margin-top: calc(4 * var(--u)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: rgba(6, 6, 7, 0.55); }
+#prof-svg text { font-family: 'JetBrains Mono', monospace; font-size: 9px; fill: var(--fg-dim); }
 
-/* 画面効果 */
-.scan { background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.18) 3px); mix-blend-mode: multiply; }
-.vignette { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.7) 100%); }
+#intro { position: absolute; left: 0; right: 0; top: 40%; text-align: center; opacity: 0; }
+#intro .l1 { font-size: calc(13 * var(--u)); letter-spacing: 0.6em; color: var(--fg-dim); }
+#intro .l1 b { color: var(--acc); font-weight: 400; }
+#intro .l2 { font-size: calc(26 * var(--u)); font-weight: 700; letter-spacing: 0.3em; margin-top: calc(10 * var(--u)); }
 
-#glyphs { position: absolute; left: -9999px; top: 0; }
+#credit { position: absolute; left: 0; right: 0; bottom: calc(14 * var(--u)); text-align: center; font-size: calc(9 * var(--u)); color: var(--fg-dim); opacity: 0.8; }
+
+/* 地点マーカー：オレンジの小さな注記と引き出し線 */
+.marker { position: absolute; left: 0; top: 0; will-change: transform; font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; }
+.marker .box { position: absolute; transform: translate(-50%, -50%); border: 1px solid var(--acc); }
+.marker .box::before { content: ''; position: absolute; left: 50%; top: 50%; width: calc(3 * var(--u)); height: calc(3 * var(--u)); transform: translate(-50%, -50%); background: var(--acc); }
+.marker .label { position: absolute; white-space: nowrap; text-shadow: 0 0 calc(4 * var(--u)) rgba(0, 0, 0, 0.95); }
+.marker .label .e { font-size: calc(9 * var(--u)); letter-spacing: 0.15em; color: var(--acc); }
+.marker .label .n { font-family: 'Noto Sans JP', sans-serif; font-size: calc(15 * var(--u)); font-weight: 700; color: var(--fg); }
+.marker .label .c { font-size: calc(9 * var(--u)); color: var(--fg-dim); }
+.marker .leader { position: absolute; height: 1px; background: var(--acc); transform-origin: 0 0; }
+
+/* 画面効果（控えめ） */
+.scan { background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.10) 3px); mix-blend-mode: multiply; }
+.vignette { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.6) 100%); }
+
+#glyphs { position: absolute; left: 0; top: -400px; width: 300px; height: 100px; overflow: hidden; }
 
 /* 上下の文字を読みやすくする帯 */
-.hud::before, .hud::after { content: ''; position: absolute; left: 0; right: 0; height: 26%; }
-.hud::before { top: 0; background: linear-gradient(to bottom, rgba(5, 4, 3, 0.7), transparent); }
-.hud::after { bottom: 0; background: linear-gradient(to top, rgba(5, 4, 3, 0.75), transparent); }
-.hud::before, .hud::after { z-index: 0; }
+.hud::before, .hud::after { content: ''; position: absolute; left: 0; right: 0; height: 22%; z-index: 0; }
+.hud::before { top: 0; background: linear-gradient(to bottom, rgba(6, 6, 7, 0.6), transparent); }
+.hud::after { bottom: 0; background: linear-gradient(to top, rgba(6, 6, 7, 0.65), transparent); }
 .hud > * { z-index: 1; }
 
 /* 地上走査の照準と警告 */
-#reticle { position: absolute; left: 50%; top: 50%; width: calc(220 * var(--u)); height: calc(220 * var(--u)); opacity: 0; }
+#reticle { position: absolute; left: 50%; top: 50%; width: calc(200 * var(--u)); height: calc(200 * var(--u)); opacity: 0; }
 #reticle svg { width: 100%; height: 100%; overflow: visible; }
-#reticle path, #reticle circle { stroke: var(--cyan); stroke-width: 1.4; fill: none; filter: drop-shadow(0 0 3px rgba(255, 140, 26, 0.8)); }
-#reticle circle.c { fill: var(--amber); stroke: none; }
-#lowalt { position: absolute; left: 0; right: 0; top: calc(150 * var(--u)); text-align: center; color: #ff5252; font-size: calc(14 * var(--u)); letter-spacing: 0.3em; opacity: 0; text-shadow: 0 0 calc(8 * var(--u)) rgba(255, 82, 82, 0.8); }
+#reticle path, #reticle circle { stroke: var(--fg); stroke-width: 0.8; fill: none; opacity: 0.8; }
+#reticle circle.c { fill: var(--acc); stroke: none; opacity: 1; }
+#lowalt { position: absolute; left: 0; right: 0; top: calc(100 * var(--u)); text-align: center; color: var(--acc); font-size: calc(11 * var(--u)); letter-spacing: 0.35em; opacity: 0; }
 
 /* 実写に切り替わった瞬間の表示 */
-#realtag { position: absolute; left: 50%; top: calc(110 * var(--u)); transform: translateX(-50%); padding: calc(6 * var(--u)) calc(14 * var(--u)); background: rgba(5, 4, 3, 0.8); border: 1px solid #ff5252; color: #fff; font-size: calc(13 * var(--u)); letter-spacing: 0.1em; opacity: 0; white-space: nowrap; }
-#realtag .mono { color: #ff5252; letter-spacing: 0.25em; }
+#realtag { position: absolute; left: 50%; top: calc(100 * var(--u)); transform: translateX(-50%); padding: calc(5 * var(--u)) calc(12 * var(--u)); background: rgba(6, 6, 7, 0.75); border: 1px solid var(--line); font-size: calc(11 * var(--u)); letter-spacing: 0.1em; opacity: 0; white-space: nowrap; }
 
 /* お店の写真に切り替わった瞬間の表示 */
 #recon { position: absolute; inset: 0; opacity: 0; }
-#recon .frame { position: absolute; inset: calc(60 * var(--u)) calc(120 * var(--u)); border: calc(2 * var(--u)) solid var(--cyan); box-shadow: 0 0 calc(14 * var(--u)) rgba(255, 140, 26, 0.7); }
-#recon .cross { position: absolute; left: 50%; top: 50%; width: calc(90 * var(--u)); height: calc(90 * var(--u)); transform: translate(-50%, -50%); border: calc(2 * var(--u)) solid #fff; box-shadow: 0 0 calc(10 * var(--u)) rgba(255, 255, 255, 0.8); }
-#recon .cross::before, #recon .cross::after { content: ''; position: absolute; background: #fff; }
-#recon .cross::before { left: 50%; top: calc(-40 * var(--u)); width: calc(2 * var(--u)); height: calc(170 * var(--u)); transform: translateX(-50%); }
-#recon .cross::after { top: 50%; left: calc(-40 * var(--u)); height: calc(2 * var(--u)); width: calc(170 * var(--u)); transform: translateY(-50%); }
-#recon .info { position: absolute; left: calc(140 * var(--u)); top: calc(80 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); background: rgba(5, 4, 3, 0.82); border-left: calc(3 * var(--u)) solid var(--cyan); color: #fff; }
-#recon .hd { color: var(--cyan); font-size: calc(12 * var(--u)); letter-spacing: 0.25em; }
-#recon-name { font-size: calc(30 * var(--u)); font-weight: 700; letter-spacing: 0.06em; }
-#recon-sub { font-size: calc(11 * var(--u)); opacity: 0.85; }
-#recon-src { font-size: calc(10 * var(--u)); opacity: 0.6; margin-top: calc(2 * var(--u)); }
+#recon .frame { position: absolute; inset: calc(70 * var(--u)) calc(140 * var(--u)); border: 1px solid var(--line); }
+#recon .cross { position: absolute; left: 50%; top: 50%; width: calc(80 * var(--u)); height: calc(80 * var(--u)); transform: translate(-50%, -50%); border: 1px solid var(--acc); }
+#recon .cross::before, #recon .cross::after { content: ''; position: absolute; background: var(--acc); }
+#recon .cross::before { left: 50%; top: calc(-30 * var(--u)); width: 1px; height: calc(140 * var(--u)); transform: translateX(-50%); }
+#recon .cross::after { top: 50%; left: calc(-30 * var(--u)); height: 1px; width: calc(140 * var(--u)); transform: translateY(-50%); }
+#recon .info { position: absolute; left: calc(160 * var(--u)); top: calc(250 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); background: rgba(6, 6, 7, 0.8); border-left: 2px solid var(--acc); }
+#recon .hd { color: var(--acc); font-size: calc(10 * var(--u)); letter-spacing: 0.25em; }
+#recon-name { font-size: calc(26 * var(--u)); font-weight: 700; letter-spacing: 0.06em; }
+#recon-sub { font-size: calc(10 * var(--u)); color: var(--fg-dim); }
+#recon-src { font-size: calc(9 * var(--u)); color: var(--fg-dim); margin-top: calc(2 * var(--u)); }
