@@ -536,18 +536,91 @@ const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length
   const pMat = new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs });
   peopleMesh = new THREE.Mesh(merged, pMat);
   scene.add(peopleMesh);
-  // 通りを歩く人：歩く姿を4コマ作っておき、進んだ距離に合わせて切り替える
+  // 通りを歩く人：関節（骨盤・胴・頭・もも・すね・足・上腕・前腕）ごとに部品を作り、毎コマ角度を動かす
+  // 部品は関節の位置を原点にして作る（ローカル座標：前が +z、上が +y）
+  const seg3 = (fn, temp, k) => { parts.length = 0; fn(temp, k); const m = new THREE.Mesh(mergeParts(parts), pMat); m.frustumCulled = false; return m; };
+  const I4 = new THREE.Matrix4();
+  const pivot = (parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
   WALKERS.forEach(([z0, dx, dir, pose, k, v]) => {
-    const frames = [0, 1, 2, 3].map((q) => {
-      parts.length = 0;
-      person(new THREE.Matrix4().makeScale(0.97 + (k % 4) * 0.02, 0.97 + (k % 4) * 0.02, 0.97 + (k % 4) * 0.02), k, pose, (q * Math.PI) / 2);
-      const m = new THREE.Mesh(mergeParts(parts), pMat);
-      m.frustumCulled = false; walkGroup.add(m); return m;
+    const root = new THREE.Object3D(), wide = k % 2 ? 1.06 : 0.96, sh = 0.2 * wide;
+    const sc = 0.95 + (k % 5) * 0.022; root.scale.setScalar(sc);
+    const pelvis = pivot(root, 0, 0.88, 0);
+    pelvis.add(seg3((T0, kk) => ellip([0, 0.02, 0], [0.165 * wide, 0.10, 0.11], T.hip, I4, kk), 0, k));
+    const torso = pivot(pelvis, 0, 0.04, 0);
+    torso.add(seg3((T0, kk) => {
+      ellip([0, 0.33, 0], [0.19 * wide, 0.17, 0.11], T.torso, I4, kk);
+      ellip([0, 0.13, 0], [0.16 * wide, 0.16, 0.10], T.torso, I4, kk);
+      ellip([-sh, 0.44, 0], [0.06, 0.055, 0.06], T.torso, I4, kk);
+      ellip([sh, 0.44, 0], [0.06, 0.055, 0.06], T.torso, I4, kk);
+      limb([0, 0.48, 0], [0, 0.55, 0.005], 0.05, 0.045, T.neck, I4, kk);
+      if (k % 5 === 4) ellip([0.0, 0.28, -0.16], [0.15, 0.2, 0.08], T.bag, I4, kk);   // リュック
+    }, 0, k));
+    const head = pivot(torso, 0, 0.55, 0.005);
+    head.add(seg3((T0, kk) => { ellip([0, 0.11, 0.005], [0.085, 0.11, 0.095], T.face, I4, kk); ellip([0, 0.17, -0.02], [0.09, 0.07, 0.095], T.hair, I4, kk); }, 0, k));
+    const legs = [-1, 1].map((sx) => {
+      const thigh = pivot(pelvis, sx * 0.09, 0, 0);
+      thigh.add(seg3((T0, kk) => limb([0, 0, 0], [0, -0.40, 0.02], 0.075, 0.055, T.leg, I4, kk), 0, k));
+      const shin = pivot(thigh, 0, -0.40, 0.02);
+      shin.add(seg3((T0, kk) => limb([0, 0, 0], [0, -0.40, -0.02], 0.055, 0.04, T.leg, I4, kk), 0, k));
+      const foot = pivot(shin, 0, -0.40, -0.02);
+      foot.add(seg3((T0, kk) => ellip([0, -0.04, 0.06], [0.05, 0.04, 0.12], T.foot, I4, kk), 0, k));
+      return { sx, thigh, shin, foot };
     });
-    walkers.push({ z0, dx, dir, v, frames });
+    const arms = [-1, 1].map((sx) => {
+      const upper = pivot(torso, sx * sh, 0.44, 0);
+      upper.add(seg3((T0, kk) => limb([0, 0, 0], [sx * 0.02, -0.26, 0], 0.05, 0.042, T.arm, I4, kk), 0, k));
+      const fore = pivot(upper, sx * 0.02, -0.26, 0);
+      fore.add(seg3((T0, kk) => { limb([0, 0, 0], [0, -0.24, 0.0], 0.042, 0.032, T.arm, I4, kk); ellip([0, -0.29, 0.0], [0.04, 0.05, 0.03], T.hand, I4, kk); }, 0, k));
+      // スマホ（ポーズ0の右手側）・手提げ袋（ポーズ2の左手側）は前腕に付ける
+      const fixed = (pose === 0 && sx === 1) ? 'phone' : (pose === 2 && sx === -1) ? 'bag' : null;
+      if (fixed === 'phone') fore.add(seg3((T0, kk) => add(new THREE.BoxGeometry(0.07, 0.13, 0.012).rotateX(0.6).translate(-0.02, -0.31, 0.03), T.phone, I4, kk), 0, k));
+      if (fixed === 'bag') fore.add(seg3((T0, kk) => add(new THREE.BoxGeometry(0.1, 0.32, 0.28).translate(-0.02, -0.48, 0.0), T.bag, I4, kk), 0, k));
+      return { sx, upper, fore, fixed };
+    });
+    walkGroup.add(root);
+    // 歩幅（左右1歩ずつで1周期）は速さに合わせる。歩き出しの位相は人ごとにずらす
+    walkers.push({ z0, dx, dir, v, root, pelvis, torso, head, legs, arms, pose, stride: 0.95 + 0.4 * v, ph: (k * 0.37) % 1 });
   });
   scene.add(walkGroup);
 }
+// 歩く人の姿勢。φ（0〜1）は片脚の歩行周期：0 かかとが着く、0.25 片脚で立つ、0.6 つま先が離れる、0.6〜1 脚を振り出す
+const cyc = (x) => x - Math.floor(x);
+const bump = (x, c, w) => { const d = cyc(x - c + 0.5) - 0.5; return Math.exp(-(d * d) / (2 * w * w)); };
+function legAngles(phi, amp) {
+  const hip = amp * (0.06 + 0.42 * Math.cos(2 * Math.PI * (phi + 0.04)));          // もも：前へ約27°、後ろへ約20°
+  const knee = 0.06 + 0.28 * bump(phi, 0.12, 0.06) + 1.05 * amp * bump(phi, 0.72, 0.09); // ひざ：着地の衝撃で少し、振り出しで大きく曲がる
+  return { hip, knee };
+}
+function poseWalker(w, t) {
+  const d = w.v * (t - 25.3), z = w.z0 + w.dir * d, x = arcadeX(z) + w.dx;   // サーモグラフィの真ん中（25.3秒）を基準に前後へ歩く
+  const amp = Math.min(1.1, w.stride / 1.4);
+  const phi = cyc(d / w.stride + w.ph), c = Math.cos(2 * Math.PI * phi), sn = Math.sin(2 * Math.PI * phi);
+  let hipY = 0;
+  for (const L of w.legs) {
+    const ph = L.sx > 0 ? phi : cyc(phi + 0.5), { hip, knee } = legAngles(ph, amp), a2 = hip - knee;
+    L.thigh.rotation.x = -hip;
+    L.shin.rotation.x = knee;
+    // 足首：基本は地面と平行。かかとが着く瞬間はつま先を上げ、離れる瞬間はつま先で蹴る
+    L.foot.rotation.x = a2 - 0.28 * bump(ph, 0.0, 0.05) + 0.65 * bump(ph, 0.6, 0.06);
+    hipY = Math.max(hipY, 0.40 * Math.cos(hip) + 0.40 * Math.cos(a2) + 0.08);   // 支えている脚の長さで腰の高さが決まる（上下の揺れ）
+  }
+  w.pelvis.position.y = hipY;
+  w.pelvis.rotation.set(0, -0.11 * amp * c, 0.045 * sn);                    // 骨盤：脚と一緒に前後にひねり、振り出す側が少し下がる
+  w.torso.rotation.set(0.06, 0.17 * amp * c, -0.035 * sn);                  // 胴：骨盤と逆にひねる。少し前かがみ
+  w.head.rotation.set(w.pose === 0 ? 0.45 : -0.04, -0.06 * amp * c, 0);      // スマホの人はうつむく。頭はほぼ正面を保つ
+  for (const A of w.arms) {
+    if (A.fixed === 'phone') { A.upper.rotation.set(-0.35, 0, -0.12 * A.sx); A.fore.rotation.set(-1.35, 0, 0.25 * A.sx); continue; }
+    const ph = A.sx > 0 ? cyc(phi + 0.5) : phi;                                 // 腕は同じ側の脚と逆に振る
+    const sw = (A.fixed === 'bag' ? 0.12 : 0.34) * amp * Math.cos(2 * Math.PI * (ph + 0.04));
+    A.upper.rotation.set(-sw, 0, 0.06 * A.sx);
+    A.fore.rotation.set(-(0.18 + 0.32 * Math.max(0, sw) / 0.34), 0, 0);        // 前に振るときはひじが曲がる
+  }
+  const side = 0.022 * sn;                                                    // 体重が乗る側へ左右に揺れる
+  const yaw = w.dir > 0 ? 0.04 : Math.PI + 0.04;
+  w.root.position.set(x + Math.cos(yaw) * side, Math.max(0, elevation(x, z)), z - Math.sin(yaw) * side);
+  w.root.rotation.y = yaw;
+}
+
 // ---------- ロンドンの店先（看板・ひさし・のれん・電飾看板・のぼり） ----------
 // 店の正面は x=91（アーケード側＝西を向く）、z=520〜527。北から南を向くカメラの左手に見える
 {
@@ -1045,16 +1118,7 @@ function renderAt(t) {
   shared.uScan.value.set(s.x, s.z, s.r, s.a);
   peopleMesh.visible = th > 0.02; // 行列はサーモグラフィのときだけ
   walkGroup.visible = peopleMesh.visible;
-  if (walkGroup.visible) for (const w of walkers) {
-    const d = w.v * (t - 25.3), z = w.z0 + w.dir * d, x = arcadeX(z) + w.dx;                 // サーモグラフィの真ん中（25.3秒）を基準に前後へ歩く
-    const q = ((Math.floor(Math.abs(d) / 0.35) % 4) + 4) % 4;                                  // 0.35m 進むごとにコマを送る
-    const step = Math.abs(Math.sin((Math.abs(d) / 0.35) * Math.PI * 0.5));
-    w.frames.forEach((m, i) => {
-      m.visible = i === q;
-      m.position.set(x, Math.max(0, elevation(x, z)) + 0.015 * step, z);
-      m.rotation.y = w.dir > 0 ? 0.08 : Math.PI + 0.08;
-    });
-  }
+  if (walkGroup.visible) for (const w of walkers) poseWalker(w, t);
   composer.render();
   updateHud(t);
   updateMarkers(t);
