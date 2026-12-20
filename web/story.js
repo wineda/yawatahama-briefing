@@ -263,4 +263,5 @@ if (SHORT) {
   PHASES.find((p) => p.no === 8).body = 'オペレーター離席 ／ 八幡浜市 調査：未完了';
   BOSS.more.find((m) => m[1] === '港の報告は？')[1] = '調査の報告は？';
   Object.assign(CUES, { growls: [27.8] });
+  FOCUS.splice(FOCUS.findIndex((f) => f.poi === 'minatto'), 1); // 港の建物をオレンジにしない（ちゃんぽん店の光と紛れるため）
 }

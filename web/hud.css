@@ -255,7 +255,7 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #cands .cand.on .ld { background: var(--acc); }
 #cands .cand.on .lb { border-color: var(--acc); }
 #cands .cand.on .e, #cands .cand.on .c { color: var(--acc); }
-#cands .hit { position: absolute; left: 0; top: 0; width: calc(10 * var(--u)); height: calc(10 * var(--u)); border: 1.5px solid var(--acc); border-radius: 50%; opacity: 0; box-shadow: 0 0 calc(6 * var(--u)) rgba(255, 154, 42, 0.6); }
+#cands .hit { position: absolute; left: 0; top: 0; width: calc(14 * var(--u)); height: calc(14 * var(--u)); border: 2px solid var(--acc); background: radial-gradient(circle, var(--acc) 0 22%, transparent 26%); border-radius: 50%; opacity: 0; box-shadow: 0 0 calc(6 * var(--u)) rgba(255, 154, 42, 0.6); }
 #cands .hitlab { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(15 * var(--u)); font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.7); border: 1px solid var(--acc); padding: calc(4 * var(--u)) calc(10 * var(--u)); opacity: 0; }
 #cands .hitlab .mono { font-size: calc(10 * var(--u)); letter-spacing: 0.15em; color: var(--acc); }
 #cands .hitlab b { color: var(--acc); }

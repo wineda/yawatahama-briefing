@@ -908,6 +908,7 @@ function updateMarkers(t) {
 const voiceIndex = await fetch(SHORT ? '/data/voice/short/index.json' : '/data/voice/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const VOICE = voiceSchedule(voiceIndex ? voiceIndex.lines : null); // ナレーションの開始時刻と長さ
 if (voiceIndex && voiceIndex.speaker) document.getElementById('credit-voice').textContent = `ナレーション：${voiceIndex.speaker}`;
+if (SHORT) document.getElementById('credit-voice').textContent += '　ちゃんぽん店：八幡浜市「八幡浜ちゃんぽんMAP」';
 const $ = (id) => document.getElementById(id);
 const pad = (n, d = 2) => String(Math.floor(n)).padStart(d, '0');
 
@@ -1169,18 +1170,21 @@ const candEls = SHORT ? CANDS.items.map(([name, en, pct, poi, dx, dz, t0], i) =>
   const p = poiLocal[poi];
   return { el, t0, x: p.x + dx, z: p.z + dz, y: Math.max(0, elevation(p.x + dx, p.z + dz)) + 6, off: CAND_OFF[i] };
 }) : [];
-// 町中の「ちゃんぽん」の検索ヒット（演出用。新町のまわりの建物からいくつか選ぶ。実際の店の位置ではない）
-const HIT_N = 34;
+// 町中の「ちゃんぽん」の検索ヒット：八幡浜市「八幡浜ちゃんぽんMAP」（令和8年10月）の27店。
+// 住所を国土地理院の住所検索で座標にしたもの（data/champon_shops.json。町名までしか分からない店は町の代表点）
 const hitEls = [];
 if (SHORT) {
-  const c = poiLocal.shinmachi, h = (n) => { const x = Math.sin(n * 91.7) * 43758.5; return x - Math.floor(x); };
-  const pool = buildings.filter((b) => b.c !== 3111 && b.p.length > 3).map((b) => { const [x, z] = centroid(b.p); return { x, z, d: Math.hypot(x - c.x, z - c.z) }; })
-    .filter((b) => b.d > 30 && b.d < 520);
-  for (let k = 0; k < HIT_N && pool.length; k++) {
-    const b = pool.splice(Math.floor(h(k + 1) * pool.length), 1)[0];
+  const shops = await fetch('/data/champon_shops.json').then((r) => r.json()).then((d) => d.shops).catch(() => []);
+  const c = poiLocal.shinmachi, seen = {};
+  const pts = shops.map((sh) => {
+    const l = toLocal(sh.lon, sh.lat), key = sh.lon + ',' + sh.lat, k = (seen[key] = (seen[key] || 0) + 1) - 1;
+    // 同じ座標になった店（同じ番地・同じ町名）は少しずつずらして重ならないようにする
+    return { ...sh, x: l.x + k * 9, z: l.z + k * 7, d: Math.hypot(l.x - c.x, l.z - c.z) };
+  }).sort((p, q) => p.d - q.d);           // 新町から近い順に光る
+  pts.forEach((p, k) => {
     const el = document.createElement('div'); el.className = 'hit'; candWrap.appendChild(el);
-    hitEls.push({ el, x: b.x, z: b.z, y: Math.max(0, elevation(b.x, b.z)) + 3, t0: CANDS.hits[0] + k * 0.035 });
-  }
+    hitEls.push({ el, x: p.x, z: p.z, y: Math.max(0, elevation(p.x, p.z)) + 3, t0: CANDS.hits[0] + k * 0.045 });
+  });
   const lab = document.createElement('div'); lab.className = 'hitlab jp'; candWrap.appendChild(lab); hitEls.label = lab;
 }
 const toScreen = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { sx: (v.x * 0.5 + 0.5) * W, sy: (-v.y * 0.5 + 0.5) * H, ok: v.z < 1 }; };
@@ -1216,8 +1220,8 @@ function updateCands(t) {
   let n = 0;
   for (const hEl of hitEls) {
     const q = t - hEl.t0, s = toScreen(hEl.x, hEl.y, hEl.z);
+    if (q >= 0) n++;                       // 画面の外の店（保内地区など）も件数には数える
     if (q < 0 || hout <= 0 || !s.ok) { hEl.el.style.opacity = 0; continue; }
-    n++;
     const pop = q < 0.15 ? 2.2 - 1.2 * (q / 0.15) : 1 + 0.15 * Math.sin((t + hEl.t0 * 7) * 6);
     hEl.el.style.opacity = hout * (q < 0.08 ? 1 : 0.85);
     hEl.el.style.transform = `translate(${s.sx.toFixed(1)}px, ${s.sy.toFixed(1)}px) translate(-50%, -50%) scale(${pop.toFixed(3)})`;
@@ -1226,8 +1230,10 @@ function updateCands(t) {
   if (lab) {
     const s = toScreen(poiLocal.shinmachi.x, poiLocal.shinmachi.y + 40, poiLocal.shinmachi.z);
     lab.style.opacity = t >= h0 && s.ok ? hout : 0;
-    lab.innerHTML = `<span class="mono">SEARCH HIT</span>　ちゃんぽん <b>${n}</b> 件`;
-    lab.style.transform = `translate(${s.sx.toFixed(1)}px, ${(s.sy - 60 * (W / 760)).toFixed(1)}px) translate(-50%, -100%)`;
+    lab.innerHTML = `<span class="mono">SEARCH HIT</span>　ちゃんぽん提供店 <b>${n}</b> 件`;
+    const lw = lab.offsetWidth, m = 14 * (W / 760);
+    const lx = Math.min(W - m - lw, Math.max(m, s.sx - lw / 2));      // 画面からはみ出さないように寄せる
+    lab.style.transform = `translate(${lx.toFixed(1)}px, ${(s.sy - 60 * (W / 760)).toFixed(1)}px) translate(0, -100%)`;
   }
 }
 // ショート版の冒頭：AI にプロンプトを打ち込む（この間は HUD を隠す）
@@ -1300,7 +1306,7 @@ function updateThermalHud(t, th) {
 
 // 字形の先読み（日本語フォントは文字ごとに分割読込のため）
 document.getElementById('glyphs').textContent =
-  PHASES.map((p) => p.title + p.body + p.line).join('') + BOSS.name + BOSS.text + PROMPT.lines.map((l) => l[0]).join('') + 'みなっと新町市役所ロンドン丸山イーグル向灘▪▮' + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
+  PHASES.map((p) => p.title + p.body + p.line).join('') + BOSS.name + BOSS.text + PROMPT.lines.map((l) => l[0]).join('') + 'ちゃんぽん提供店件0123456789' + 'みなっと新町市役所ロンドン丸山イーグル向灘▪▮' + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
 await document.fonts.ready;
 
 window.DURATION = DURATION;
