@@ -1020,9 +1020,9 @@ const alBossDim = alBoss.querySelector('.dim');
 const MORE_POS = PORTRAIT
   ? [[28, 9, -2], [72, 14, 2.5], [30, 22, -1.5], [70, 28, -3], [26, 79, 2], [74, 82, -2], [28, 52, 1.5], [72, 56, -2.5], [50, 18, 1.5]]
   : [[13, 44, -2], [78, 31, 2.5], [33, 12, -1.5], [22, 27, -3], [87, 47, 2], [18, 63, 2], [67, 11, 1.5], [82, 66, -2.5], [50, 21, 1.5]];
-const alMore = BOSS.more.map(([tm, text, who], i) => {
+const alMore = BOSS.more.map(([tm, text, who, key], i) => {
   const el = document.createElement('div');
-  el.className = 'al-boss sub' + (who === 'peer' ? ' peer' : '') + (i === BOSS.more.length - 1 ? ' last' : '');
+  el.className = 'al-boss sub' + (who === 'peer' ? ' peer' : '') + (key ? ' key' : '');
   el.innerHTML = `<div class="t mono"><span>● ${who === 'peer' ? BOSS.peer : BOSS.name}</span><span class="dim">NOW</span></div><div class="msg jp"></div>`;
   el.querySelector('.msg').textContent = text;
   el.style.left = MORE_POS[i % MORE_POS.length][0] + '%'; el.style.top = MORE_POS[i % MORE_POS.length][1] + '%';

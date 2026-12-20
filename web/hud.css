@@ -218,8 +218,9 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #alert .al-boss.flash .msg, #alert .al-boss.flash .nm { color: #000; }
 .portrait #alert .al-boss.sub { min-width: calc(300 * var(--u)); }
 .portrait #alert .al-boss.sub .msg { font-size: calc(26 * var(--u)); }
-/* 同僚のチャットは見出しを灰色に。最後の1通（……ちゃんぽん？）は大きめ */
+/* 同僚のチャットは見出しを灰色に。読ませたい通（key）は大きめで手前に */
 #alert .al-boss.sub.peer { border-color: #8a96a3; box-shadow: 0 0 calc(18 * var(--u)) rgba(150, 170, 190, 0.3); }
 #alert .al-boss.sub.peer .t { background: #8a96a3; color: #000; }
-#alert .al-boss.sub.last .msg { font-size: calc(30 * var(--u)); }
-.portrait #alert .al-boss.sub.last .msg { font-size: calc(40 * var(--u)); }
+#alert .al-boss.sub.key { z-index: 2; }
+#alert .al-boss.sub.key .msg { font-size: calc(30 * var(--u)); }
+.portrait #alert .al-boss.sub.key .msg { font-size: calc(40 * var(--u)); }
