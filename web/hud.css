@@ -60,11 +60,13 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #cand { position: absolute; left: calc(62 * var(--u)); bottom: calc(52 * var(--u)); width: calc(300 * var(--u)); }
 #cand .k { font-size: calc(12 * var(--u)); color: var(--fg); margin-bottom: calc(8 * var(--u)); }
 #cand-rows .row { display: flex; font-size: calc(10 * var(--u)); line-height: 1.75; color: var(--fg-dim); }
-#cand-rows .row .i { width: 2.6em; }
 #cand-rows .row .n { flex: 1; font-family: 'Noto Sans JP', sans-serif; }
 #cand-rows .row .d { width: 6em; text-align: right; }
 #cand-rows .row.on { color: var(--acc); }
-#cand-rows .row.done { color: rgba(233, 237, 242, 0.28); }
+#cand-rows .row.done { color: rgba(233, 237, 242, 0.45); }
+#cand-rows .row.fresh { color: var(--fg); }
+#cand-rows .row .i { width: 7.5em; }
+#hunger { margin-top: calc(4 * var(--u)); }
 
 /* 右下：FOV / ROLL / HDG */
 #br { position: absolute; right: calc(62 * var(--u)); bottom: calc(52 * var(--u)); display: flex; gap: calc(34 * var(--u)); }

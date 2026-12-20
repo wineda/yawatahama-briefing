@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -396,24 +396,35 @@ const glitch = new ShaderPass({
       gl_FragColor = vec4(c + vec3(0.9) * line * 0.30, 1.0);
     }`,
 });
-// お店の真上の航空写真（または data/spots/<名前>.jpg の写真）を画面全体に出す
+// 写真（data/spots/<画像名>.jpg）を画面全体に一瞬出す。無ければお店の真上の航空写真
 const spotList = await fetch('/data/spots/index.json').then((r) => (r.ok ? r.json() : [])).catch(() => []);
-const spotPhotos = Object.fromEntries(await Promise.all(Object.entries(poiLocal).filter(([, p]) => p.spot).map(async ([k]) => {
-  return [k, spotList.includes(`${k}.jpg`) ? await loadTex(`/data/spots/${k}.jpg`) : null];
+const spotPhotos = Object.fromEntries(await Promise.all(RECONS.map(async ([, , , img]) => {
+  return [img, spotList.includes(`${img}.jpg`) ? await loadTex(`/data/spots/${img}.jpg`) : null];
 })));
 const detailUV = (x, z) => { const { lon, lat } = toLonLat(x, z), t = photo.detail; return new THREE.Vector2((lon2tx(lon, t.z) - t.x0) / t.nx, (lat2ty(lat, t.z) - t.y0) / t.ny); };
 const recon = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, tPhoto: { value: photoDetail }, tCustom: { value: null }, uUseCustom: { value: 0 }, uCustomScale: { value: new THREE.Vector2(1, 1) },
+  uniforms: { tDiffuse: { value: null }, tPhoto: { value: photoDetail }, tCustom: { value: null }, uUseCustom: { value: 0 }, uCustomScale: { value: new THREE.Vector2(1, 1) }, uFitScale: { value: new THREE.Vector2(1, 1) },
     uCenter: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2() }, uAmt: { value: 0 }, uZoom: { value: 1 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform sampler2D tPhoto; uniform sampler2D tCustom; uniform float uUseCustom; uniform vec2 uCustomScale;
+    uniform sampler2D tDiffuse; uniform sampler2D tPhoto; uniform sampler2D tCustom; uniform float uUseCustom; uniform vec2 uCustomScale; uniform vec2 uFitScale;
     uniform vec2 uCenter; uniform vec2 uHalf; uniform float uAmt; uniform float uZoom; varying vec2 vUv;
     void main() {
       vec3 base = texture2D(tDiffuse, vUv).rgb;
       vec2 d = vec2(vUv.x - 0.5, 0.5 - vUv.y) / uZoom;
-      vec3 ph = uUseCustom > 0.5 ? texture2D(tCustom, 0.5 + d * uCustomScale).rgb : texture2D(tPhoto, uCenter + d * 2.0 * uHalf).rgb;
-      ph = mix(vec3(dot(ph, vec3(0.299, 0.587, 0.114))), ph, 0.85) * 1.1;           // 少しだけ色を落とす
+      vec3 ph;
+      if (uUseCustom > 0.5) {
+        // 写真は切らずに全体を見せる。余白は同じ写真を拡大して暗くしたもの
+        vec2 uvFit = 0.5 + d * uFitScale;
+        vec2 inside = step(vec2(0.0), uvFit) * step(uvFit, vec2(1.0));
+        vec3 back = vec3(0.0);
+        for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) back += texture2D(tCustom, 0.5 + d * uCustomScale * 0.8 + vec2(float(i), float(j)) * 0.012).rgb;
+        back = back / 25.0 * 0.22;
+        ph = mix(back, texture2D(tCustom, uvFit).rgb * 1.05, inside.x * inside.y);
+      } else {
+        ph = texture2D(tPhoto, uCenter + d * 2.0 * uHalf).rgb;
+        ph = mix(vec3(dot(ph, vec3(0.299, 0.587, 0.114))), ph, 0.85) * 1.1;         // 少しだけ色を落とす
+      }
       ph *= 1.0 - 0.55 * smoothstep(0.35, 0.75, length(vUv - 0.5));                 // 周辺を暗く
       gl_FragColor = vec4(mix(base, ph, uAmt), 1.0);
     }`,
@@ -489,7 +500,7 @@ const voiceIndex = await fetch('/data/voice/index.json').then((r) => (r.ok ? r.j
 const VOICE = voiceSchedule(voiceIndex ? voiceIndex.lines : null); // ナレーションの開始時刻と長さ
 const $ = (id) => document.getElementById(id);
 const pad = (n, d = 2) => String(Math.floor(n)).padStart(d, '0');
-const CAND = [['minatto', 'みなっと'], ['shinmachi', '新町'], ['cityhall', '市役所'], ['london', 'ロンドン'], ['maruyama', '丸山'], ['eagle', 'イーグル'], ['mukainada', '向灘']];
+
 const headingOf = (d) => ((Math.atan2(d.x, -d.z) * 180) / Math.PI + 360) % 360;
 const camDir = (c) => new THREE.Vector3().subVectors(c.target, c.pos).normalize();
 
@@ -543,10 +554,16 @@ function updateHud(t) {
   const dist = (k) => Math.hypot(poiLocal[k].x - camera.position.x, poiLocal[k].z - camera.position.z) / 1000;
   $('trk').textContent = trk ? `TRK TGT-${TGT_NO[trk]} // ${POIS[trk].en}` : 'TRK ---';
   $('rng').textContent = trk ? `RNG ${dist(trk).toFixed(2)} km  BRG ${headingOf(new THREE.Vector3(poiLocal[trk].x - camera.position.x, 0, poiLocal[trk].z - camera.position.z)).toFixed(0).padStart(3, '0')}` : '';
-  $('cand-rows').innerHTML = CAND.map(([k, nm]) => {
-    const [a, b] = MARKERS[k], cls = t >= a && t <= b ? 'on' : t > b ? 'done' : '';
-    return `<div class="row ${cls}"><span class="i">${cls === 'on' ? '▮' : ' '}${TGT_NO[k]}</span><span class="n">${nm}</span><span class="d">${cls === 'done' ? 'CLEARED' : dist(k).toFixed(2) + 'km'}</span></div>`;
+  // 左下：情報収集ログ（取得中は点滅、取得済みは OK、いま取っている行はオレンジ）
+  $('cand-rows').innerHTML = INTEL.filter(([a]) => t >= a - 0.4).map(([a, b, src, what]) => {
+    const busy = t < b, cls = busy ? 'on' : t < b + 1.2 ? 'fresh' : 'done';
+    const st = busy ? (Math.floor(t * 6) % 2 ? 'FETCH' : '     ') : 'OK';
+    return `<div class="row ${cls}"><span class="i">${busy ? '▮' : ' '}${src}</span><span class="n">${what}</span><span class="d">${st}</span></div>`;
   }).join('');
+  // 空腹度メーター
+  const hg = hungerAt(t), cells = 12, on = Math.round((hg / 100) * cells);
+  $('hunger').textContent = `HUNGER ${'▮'.repeat(on)}${'▯'.repeat(cells - on)} ${hg.toFixed(0).padStart(3, ' ')}%`;
+  $('hunger').style.opacity = hg >= 100 ? (Math.floor(t * 5) % 2 ? 0.35 : 1) : 1;
 
   let ph = PHASES[0];
   for (const p of PHASES) if (t >= p.t) ph = p;
@@ -601,17 +618,19 @@ function renderAt(t) {
     const halfM = 70; // 画面の横幅の半分[m]
     recon.uniforms.uCenter.value.copy(c);
     recon.uniforms.uHalf.value.set((ex.x - c.x) * halfM, (ez.y - c.y) * halfM * (H / W));
-    recon.uniforms.uZoom.value = 1 + 0.6 * rc.p; // ゆっくり寄る
-    const tex = spotPhotos[rc.poi];
+    const tex = spotPhotos[rc.img];
+    recon.uniforms.uZoom.value = tex ? 1 + 0.06 * rc.p : 1 + 0.6 * rc.p; // ゆっくり寄る
     recon.uniforms.uUseCustom.value = tex ? 1 : 0;
     if (tex) {
       recon.uniforms.tCustom.value = tex;
-      const ia = tex.image.width / tex.image.height, sa = W / H; // 画面いっぱいに切り抜く
-      recon.uniforms.uCustomScale.value.set(ia > sa ? sa / ia : 1, ia > sa ? 1 : ia / sa);
+      const ia = tex.image.width / tex.image.height, sa = W / H, fitH = 0.9; // 画面の高さの 90% に収める
+      recon.uniforms.uCustomScale.value.set(ia > sa ? sa / ia : 1, ia > sa ? 1 : ia / sa);           // 余白用（画面いっぱい）
+      const fw = Math.min(1, (ia * fitH) / sa), fh = (fw * sa) / ia;                                 // 写真が画面に占める幅・高さ
+      recon.uniforms.uFitScale.value.set(1 / fw, 1 / fh);
     }
-    $('recon-name').textContent = p.name;
-    $('recon-sub').textContent = `${p.addr} ／ ${p.lat.toFixed(5)}N ${p.lon.toFixed(5)}E`;
-    $('recon-src').textContent = tex ? '写真' : '出典：国土地理院 空中写真';
+    $('recon-name').textContent = rc.name || p.name;
+    $('recon-sub').textContent = rc.sub || `${p.addr} ／ ${p.lat.toFixed(5)}N ${p.lon.toFixed(5)}E`;
+    $('recon-src').textContent = tex ? '提供写真' : '出典：国土地理院 空中写真';
   }
   $('recon').style.opacity = rc.a > 0.5 ? 1 : 0;
   // お店の建物を光らせる

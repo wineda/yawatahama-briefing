@@ -2,7 +2,7 @@
 // 台本（web/timeline.js）のきっかけに合わせて音を置く。
 //   node scripts/make-audio.mjs [出力先.wav]
 import fs from 'node:fs/promises';
-import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule } from '../web/timeline.js';
+import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule, IRRITATE } from '../web/timeline.js';
 
 // ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
 const MIX = { bgm: 2.2, sfx: 0.32, scan: 0.4, type: 0.6, voice: 0.95, duck: 0.35 };
@@ -166,7 +166,7 @@ for (const [a] of Object.values(MARKERS)) {
 // 降下と地上走査：風切り音、建物の脇を抜ける音、上昇
 whoosh(CUES.descend, 2.8, 150, 2500, 0.35, 0.4);
 for (let t = CUES.groundStart - 0.2; t < CUES.groundEnd; t += 0.42 + rand() * 0.25) whoosh(t, 0.45, 300 + rand() * 300, 1500 + rand() * 1500, 0.22, 0.3);
-whoosh(CUES.groundEnd, 2.2, 200, 3500, 0.3, 0.4);
+whoosh(CUES.rise, 2.2, 200, 3500, 0.3, 0.4);
 {
   let low = 0, band = 0;
   for (let i = Math.floor((CUES.groundStart - 0.8) * SR); i < Math.floor((CUES.groundEnd + 0.8) * SR); i++) {
@@ -176,7 +176,25 @@ whoosh(CUES.groundEnd, 2.2, 200, 3500, 0.3, 0.4);
   }
 }
 // 断面図の計測音
-for (let t = CUES.profile[0]; t < CUES.profile[1]; t += 0.12) beep(t, 600 + (t - CUES.profile[0]) * 500, 0.03, 0.04, -0.4, 0.2);
+// お腹の鳴る音：低い唸り（音程がうねる）＋ゴロゴロした揺らぎ
+const growlBus = new Float32Array(N);
+function growl(t, d = 1.3, amp = 0.55) {
+  const s = Math.floor(t * SR), n = Math.floor(d * SR);
+  let ph = 0, low = 0, band = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i / n, tt = i / SR;
+    const f = 95 + 40 * Math.sin(TAU * 1.3 * tt) + 25 * Math.sin(TAU * 4.7 * tt) - 30 * p;
+    ph += (TAU * f) / SR;
+    const gurgle = 0.55 + 0.45 * Math.sin(TAU * (9 + 6 * Math.sin(TAU * 0.8 * tt)) * tt);
+    const F = 2 * Math.sin((Math.PI * 260) / SR), x = rand() * 2 - 1;
+    low += F * band; const high = x - low - 1.2 * band; band += F * high;
+    const env = Math.min(1, p / 0.12) * Math.pow(1 - p, 1.3);
+    if (s + i < N) growlBus[s + i] += (Math.sin(ph) * 0.7 + Math.sin(ph * 2.01) * 0.25 + band * 0.9) * gurgle * env * amp; // 声で下げない
+  }
+}
+for (const t of CUES.growls) growl(t, t === CUES.growls[0] ? 1.1 : 0.7, t === CUES.growls[0] ? 0.55 : 0.4);
+// いらだちの瞬間：短いノイズ
+for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
 // 終了
 boom(CUES.end, 0.5, 2.5);
 beep(CUES.end + 0.2, 1760, 0.5, 0.1, 0, 0.9);
@@ -232,8 +250,8 @@ if (vIndex && ONLY !== 'bgm' && ONLY !== 'sfx') {
 
 const sat = (x) => Math.max(-1, Math.min(1, Math.tanh(x * 1.1) / Math.tanh(1.1))); // 軽いサチュレーション（はみ出しは切る）
 for (let i = 0; i < N; i++) {
-  out.writeInt16LE(Math.round(sat(bus.L[i] * g * duck[i] + voice[i]) * 32767), 44 + i * 4);
-  out.writeInt16LE(Math.round(sat(bus.R[i] * g * duck[i] + voice[i]) * 32767), 46 + i * 4);
+  out.writeInt16LE(Math.round(sat(bus.L[i] * g * duck[i] + voice[i] + growlBus[i] * g * MIX.sfx * 2.2) * 32767), 44 + i * 4);
+  out.writeInt16LE(Math.round(sat(bus.R[i] * g * duck[i] + voice[i] + growlBus[i] * g * MIX.sfx * 2.2) * 32767), 46 + i * 4);
 }
 const file = process.argv[2] || 'out/audio.wav';
 await fs.mkdir(file.split('/').slice(0, -1).join('/') || '.', { recursive: true });

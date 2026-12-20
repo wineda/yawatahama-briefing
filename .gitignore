@@ -1,3 +1,4 @@
 node_modules/
 data/cache/
 out/
+data/spots/*.jpg
