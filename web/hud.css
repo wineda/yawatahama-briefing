@@ -224,3 +224,6 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #alert .al-boss.sub.key { z-index: 2; }
 #alert .al-boss.sub.key .msg { font-size: calc(30 * var(--u)); }
 .portrait #alert .al-boss.sub.key .msg { font-size: calc(40 * var(--u)); }
+
+/* 赤外線カメラの校正中の表示 */
+#thermo .nuc { margin-left: calc(10 * var(--u)); color: #fff; background: rgba(255, 255, 255, 0.12); padding: 0 calc(5 * var(--u)); opacity: 0; }

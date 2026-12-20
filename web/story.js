@@ -138,6 +138,8 @@ export const RECONS = [
 // いらだちで画面が乱れる瞬間
 export const IRRITATE = [28.05, 28.6, 30.655, 32.2];
 // 「業務外検索を検知」の警告エラー画面 [出る時刻, 消える時刻]（消える瞬間＝「してるし」で課長の連絡ごと払いのける）
+// 赤外線カメラの「校正」：数秒に1回、映像が一瞬止まってカチッと鳴る（本物の赤外線カメラの動き）
+export const NUC = [22.4, 26.6];
 export const ALERT = [28.0, 30.655]; // 消えるのは「してるし」の声に合わせる（動画で約33.75秒）
 // 警告が課長に告げ口する：notify＝「課長に通知しました」が出る時刻、msg＝課長から連絡が届く時刻（声なし・文字だけ）
 // セリフ7番（PHASES の 28.9）は、連絡を読んでから言い返す
@@ -190,7 +192,7 @@ export const TYPE_RATE = { title: 22, body: 30, bodyDelay: 0.4, line: 14, lineDe
 export const routeLineAt = (t) => window_(t, 11.8, 20.5, 0.6);
 
 // 効果音のきっかけ
-export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: ALERT[0], dismiss: ALERT[1], notify: BOSS.notify, boss: BOSS.msg, bossMore: BOSS.more.filter((m) => m[2] === 'boss').map((m) => m[0]), peerMore: BOSS.more.filter((m) => m[2] === 'peer').map((m) => m[0]) };
+export const CUES = { descend: 12.4, groundStart: GROUND_T0, groundEnd: GROUND_T1, rise: GROUND_END, growls: [27.8, 36.25], end: 33.3, kickEnd: 33.3, alert: ALERT[0], dismiss: ALERT[1], notify: BOSS.notify, boss: BOSS.msg, nuc: NUC, bossMore: BOSS.more.filter((m) => m[2] === 'boss').map((m) => m[0]), peerMore: BOSS.more.filter((m) => m[2] === 'peer').map((m) => m[0]) };
 
 // ナレーションの開始時刻：各フェーズの頭から。前のセリフが終わっていなければ、その後に続ける
 // lines = data/voice/index.json の lines（{ フェーズ番号: { dur } }）

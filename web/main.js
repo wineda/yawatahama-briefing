@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
 import { CAST, PEOPLE_TEMP, buildRig, standPose, walkPose } from './people.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM, NUC, SHOP_FOCUS, THERMAL } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -459,6 +459,39 @@ const WALKERS = [[519.5, -2.5, 1, 'fSkirt', 31, 0.85], [524, -1.0, -1, 'mmCase',
   }
   scene.add(peopleGroup);
 }
+// 床に残る足あとの熱（サーモグラフィのときだけ）。歩く人はかかとが着いた所に残り、数秒で冷める
+const MAXP = 200, prints = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: /* glsl */`attribute float aHeat; varying float vH; varying vec2 vUv; void main() { vH = aHeat; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`uniform float uThermal; uniform float uPeople; varying float vH; varying vec2 vUv;
+    void main() { vec2 q = (vUv - 0.5) * 2.0; float a = smoothstep(1.0, 0.35, length(q)); gl_FragColor = vec4(vec3(vH * a * uThermal * uPeople), 1.0); }`,
+}), MAXP);
+prints.geometry.setAttribute('aHeat', new THREE.InstancedBufferAttribute(new Float32Array(MAXP), 1));
+prints.frustumCulled = false; prints.renderOrder = 1; scene.add(prints);
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function updatePrints(t) {
+  let k = 0;
+  const heat = prints.geometry.attributes.aHeat;
+  const put = (x, z, yaw, w, l, h) => {
+    if (k >= MAXP) return;
+    _pq.setFromAxisAngle(_up, yaw); _pv.set(x, Math.max(0, elevation(x, z)) + 0.015, z); _ps.set(w, 1, l);
+    prints.setMatrixAt(k, _pm.compose(_pv, _pq, _ps)); heat.array[k] = h; k++;
+  };
+  // 行列の人の足元（ずっと立っているので温かい）
+  QUEUE.forEach(([x, z], i) => put(x, z, Math.PI + QUEUE_CAST[i % QUEUE_CAST.length][1], 0.42, 0.36, 0.10));
+  for (const w of walkers) {
+    const d = w.v * (t - 25.3), sc = w.R.sc, sgn = w.dir > 0 ? 1 : -1, yaw = w.dir > 0 ? 0.04 : Math.PI + 0.04;
+    for (const [sx, o] of [[1, 0], [-1, 0.5]]) {
+      const n0 = Math.ceil((d - 4.5 * w.v) / w.stride + w.ph - o), n1 = Math.floor((d - 0.55 * w.stride) / w.stride + w.ph - o);
+      for (let n = n0; n <= n1; n++) {
+        const dn = (n + o - w.ph) * w.stride, age = (d - dn) / w.v, zf = w.z0 + w.dir * (dn + 0.28 * sc);
+        put(arcadeX(zf) + w.dx + sgn * sx * 0.09 * sc, zf, yaw, 0.11 * sc, 0.27 * sc, 0.2 * Math.exp(-age / 1.6));
+      }
+    }
+  }
+  prints.count = k;
+  prints.instanceMatrix.needsUpdate = true; heat.needsUpdate = true;
+}
 function poseWalker(w, t) {
   const d = w.v * (t - 25.3), z = w.z0 + w.dir * d, x = arcadeX(z) + w.dx;   // サーモグラフィの真ん中（25.3秒）を基準に前後へ歩く
   const side = walkPose(w.R, d / w.stride + w.ph - Math.floor(d / w.stride + w.ph), Math.min(1.1, w.stride / (1.4 * w.R.sc)));
@@ -620,6 +653,13 @@ function poseWalker(w, t) {
       if (i > 0) for (const o of [-2.6, 2.6]) { const p0 = frame(i - 1); seg([p0.x + p0.n[0] * o, p0.g + 0.02, p0.z + p0.n[1] * o], [f.x + f.n[0] * o, f.g + 0.02, f.z + f.n[1] * o], 0.2); }
     }
   }
+  // 自動販売機（行列と反対の西側の壁ぎわ）。サーモグラフィでは本体がぬるく、上の放熱口と前面の明かりが温かい
+  for (const z of [528.5, 547.2, 556.0]) {
+    const x = arcadeX(z) - (AW0 / 2 - 0.55), g = Math.max(0, elevation(x, z)), t = [0, 1], n = [1, 0];
+    obox([x, g + 0.92, z], t, n, 0.48, 0.92, 0.36, 0.40, 0.6);
+    obox([x + 0.37, g + 1.15, z], t, n, 0.40, 0.55, 0.012, 0.58, 0.45, false);   // 前面の明かり
+    obox([x - 0.1, g + 1.86, z], t, n, 0.42, 0.04, 0.22, 0.68, 0.3, false);      // 上の放熱口
+  }
   const fg = new THREE.BufferGeometry();
   fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FP), 3));
   fg.setAttribute('aTemp', new THREE.BufferAttribute(new Float32Array(FT), 1));
@@ -671,10 +711,10 @@ composer.setSize(W, H);
 composer.addPass(new RenderPass(scene, camera));
 // サーモグラフィ：明るさ＝温度として、鉄の色（黒→紫→赤→橙→黄→白）に置き換える
 const thermal = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uSoft: { value: HEAT_SOFT * Math.min(W, H) / 1080 } },
+  uniforms: { tDiffuse: { value: null }, uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uSoft: { value: HEAT_SOFT * Math.min(W, H) / 1080 }, uGain: { value: 1 }, uFlat: { value: 0 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uAmt; uniform float uTime; uniform vec2 uPx; uniform float uSoft; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uAmt; uniform float uTime; uniform vec2 uPx; uniform float uSoft; uniform float uGain; uniform float uFlat; varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 3.1) * 43758.5453); }
     vec3 iron(float t) {
       t = clamp(t, 0.0, 1.0);
@@ -700,6 +740,8 @@ const thermal = new ShaderPass({
       }
       Tw /= ws;
       T = mix(T, Tw, smoothstep(0.26, 0.40, Tw)) + (hash(floor(vUv / uPx / 2.0)) - 0.5) * 0.03;
+      T = (T - 0.3) * uGain + 0.3;                 // 明るさの自動調整（熱いものが入ると全体が少し変わる）
+      T = mix(T, 0.3 + (hash(floor(vUv / uPx / 3.0)) - 0.5) * 0.02, uFlat); // 校正の瞬間は一面の灰色
       vec3 c = pow(iron(T), vec3(2.2)); // 色は sRGB で決めて線形に戻す
       gl_FragColor = vec4(mix(base, c, uAmt), 1.0);
     }`,
@@ -758,7 +800,46 @@ const recon = new ShaderPass({
 });
 composer.addPass(recon);
 composer.addPass(glitch);
+// カメラのレンズ：ゆがみ（端が少し丸く縮む）、端の色ずれ、周辺の暗さ、ピント探し、細かいノイズ
+const lens = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uK: { value: 0.055 }, uCA: { value: 0.0035 }, uVig: { value: 0.32 }, uBlur: { value: 0 }, uGrain: { value: 0.022 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } },
+  vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform float uK; uniform float uCA; uniform float uVig; uniform float uBlur; uniform float uGrain; uniform float uTime; uniform vec2 uPx; varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 7.13) * 43758.5453); }
+    vec3 tap(vec2 uv) {
+      if (uBlur < 0.001) return texture2D(tDiffuse, uv).rgb;
+      vec3 s = texture2D(tDiffuse, uv).rgb; float r = uBlur * 7.0;
+      for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; s += texture2D(tDiffuse, uv + vec2(cos(a), sin(a)) * uPx * r).rgb; }
+      return s / 9.0;
+    }
+    void main() {
+      vec2 c = vUv - 0.5; c.x *= ${(W / H).toFixed(4)};
+      float r2 = dot(c, c), norm = 1.0 + uK * ${(0.25 * (W / H) ** 2 + 0.25).toFixed(4)};
+      vec2 cd = c * (1.0 + uK * r2) / norm; cd.x /= ${(W / H).toFixed(4)};
+      vec2 uv = 0.5 + cd, ca = cd * r2 * uCA * 4.0;
+      vec3 col = vec3(tap(uv + ca).r, tap(uv).g, tap(uv - ca).b);
+      col *= 1.0 - uVig * smoothstep(0.35, 1.05, length(c) * 1.25);
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      col += (hash(floor(vUv / uPx)) - 0.5) * uGrain * (0.35 + lum);
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+composer.addPass(lens);
 composer.addPass(new OutputPass());
+// ピント探し：狙いを切り替えた直後に、ピントが一瞬外れて2〜3回行き来してから合う
+const HUNTS = [...Object.values(MARKERS).map((m) => m[0]), SHOP_FOCUS[0], ...THERMAL.map((m) => m[0] + 0.05)];
+const focusHunt = (t) => HUNTS.reduce((s, t0) => { const q = t - t0; return q < 0 || q > 0.9 ? s : Math.max(s, Math.exp(-q * 4.5) * Math.abs(Math.sin(q * 13))); }, 0);
+// カメラの揺れ：上空はゆっくりした揺れと風のあおり、地上は小刻みな揺れ（決まった式なので毎回同じ）
+const wob = (t, f, ph) => Math.sin(t * f + ph) * 0.6 + Math.sin(t * f * 2.31 + ph * 1.7) * 0.3 + Math.sin(t * f * 5.17 + ph * 0.3) * 0.1;
+function shakeCamera(t, alt) {
+  const air = Math.min(1, Math.max(0, (alt - 15) / 60));
+  const gust = Math.max(0, Math.sin(t * 0.37 + 1.1)) ** 6 * 0.006 * air;
+  const a = 0.0016 + 0.0026 * air;
+  camera.rotateX(wob(t, 1.7, 0.4) * a + gust * Math.sin(t * 9.0));
+  camera.rotateY(wob(t, 1.3, 2.1) * a);
+  camera.rotateZ(wob(t, 0.9, 4.0) * a * 1.4 + gust * 0.7 * Math.sin(t * 7.3));
+}
 
 // ---------- 断面図（向灘：南北方向） ----------
 const profSvg = document.getElementById('prof-svg');
@@ -921,20 +1002,36 @@ function updateHud(t) {
 // ---------- 1コマ描画 ----------
 function renderAt(t) {
   t = Math.max(0, Math.min(DURATION, t));
-  const cam = cameraAt(t);
+  // 赤外線カメラの時間：9コマ/秒でカクつき、校正中（NUC）は映像が止まる。HUD は本当の時間 t で動く
+  const thRaw = thermalAt(t);
+  let ts = t, nucA = 0, nucQ = -1;
+  if (thRaw > 0.5) {
+    ts = Math.floor(t * 9) / 9;
+    for (const n of NUC) if (t >= n && t < n + 0.36) { ts = Math.floor(n * 9) / 9; nucQ = t - n; nucA = 1; }
+  }
+  const cam = cameraAt(ts);
   const ground = Math.max(0, elevation(cam.pos.x, cam.pos.z));
   cam.pos.y = Math.max(cam.pos.y, ground + 1.5);
   camera.near = Math.min(5, Math.max(0.3, (cam.pos.y - ground) / 25));
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
+  shakeCamera(ts, cam.pos.y - ground);
   camera.fov = PORTRAIT ? Math.min(92, cam.fov * 1.45) : cam.fov; camera.updateProjectionMatrix(); // 縦長では縦の画角を広げて横の見え方を確保
-  shared.uTime.value = t;
+  shared.uTime.value = ts;
   shared.uPhoto.value = photoAt(t);
   shared.uGround.value = groundAt(t);
   shared.uRoute.value = routeLineAt(t);
   shared.uPeople.value = peopleAt(t);
   const th = thermalAt(t);
-  shared.uThermal.value = th; thermal.uniforms.uAmt.value = th; thermal.uniforms.uTime.value = t;
+  shared.uThermal.value = th; thermal.uniforms.uAmt.value = th; thermal.uniforms.uTime.value = ts;
+  // 明るさの自動調整：ゆっくり揺れ、校正の直後は一度明るくなって戻る
+  const afterNuc = NUC.reduce((s, n) => (t >= n + 0.36 ? s + Math.exp(-(t - n - 0.36) * 2.5) : s), 0);
+  thermal.uniforms.uGain.value = 1 + 0.035 * Math.sin(t * 1.3) + 0.12 * afterNuc;
+  thermal.uniforms.uFlat.value = nucQ >= 0 && nucQ < 0.07 ? 1 : 0;
+  $('nuc').style.opacity = nucA ? (Math.floor(t * 12) % 2 ? 1 : 0.4) : 0;
+  lens.uniforms.uTime.value = Math.floor(t * 30);
+  lens.uniforms.uBlur.value = focusHunt(t) * (1 - 0.6 * th);
+  lens.uniforms.uGrain.value = 0.022 + 0.02 * th;
   const real = realAt(t);
   shared.uReal.value = real;
   bloom.strength = 0.35 * (1 - 0.8 * real) * (1 - 0.3 * th);
@@ -972,7 +1069,8 @@ function renderAt(t) {
   const s = scanAt(t, poiLocal);
   shared.uScan.value.set(s.x, s.z, s.r, s.a);
   peopleGroup.visible = th > 0.02; // 人はサーモグラフィのときだけ
-  if (peopleGroup.visible) { for (const R of standers) standPose(R, t); for (const w of walkers) poseWalker(w, t); }
+  if (peopleGroup.visible) { for (const R of standers) standPose(R, ts); for (const w of walkers) poseWalker(w, ts); updatePrints(ts); }
+  prints.visible = peopleGroup.visible;
   composer.render();
   updateHud(t);
   updateMarkers(t);

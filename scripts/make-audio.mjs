@@ -199,6 +199,8 @@ for (const t of IRRITATE) staticBurst(t, 0.1, 0.12);
 // 「業務外検索を検知」の警告：2音のアラームを繰り返し、払いのける瞬間にノイズ
 for (let k = 0; k < 8; k++) beep(CUES.alert + k * 0.3, k % 2 ? 660 : 880, 0.22, 0.12 * MIX.alarm * (CUES.alert + k * 0.3 < CUES.boss ? 1 : 0.5), 0, 0.35); // 課長の連絡が来たらアラームは控えめに
 staticBurst(CUES.dismiss, 0.3, 0.2);
+// 赤外線カメラの校正：シャッターが閉じて開く「カチッ…カチッ」
+for (const t of CUES.nuc) { staticBurst(t, 0.018, 0.3); staticBurst(t + 0.34, 0.014, 0.22); }
 // 課長に通知（短い送信音）→ 課長から着信（アラームより高い2音のチャイム）
 beep(CUES.notify, 1318.5, 0.07, 0.1, 0.2, 0.3);
 beep(CUES.boss, 1568, 0.12, 0.2, 0, 0.5); beep(CUES.boss + 0.13, 2093, 0.3, 0.2, 0, 0.7);

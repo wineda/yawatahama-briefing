@@ -56,6 +56,8 @@ export const RECONS = S.RECONS.map(([t, d, ...r]) => [V(t), D(t, d), ...r]);
 export const IRRITATE = S.IRRITATE.map(V);
 export const INTEL = S.INTEL.map(([a, b, ...r]) => [V(a), V(b), ...r]);
 export const THERMAL = S.THERMAL.map(([a, b]) => [V(a), V(b)]);
+export const NUC = S.NUC.map(V);
+export const SHOP_FOCUS = S.SHOP_FOCUS.map(V);
 export const ALERT = S.ALERT.map(V);
 export const CUES = Object.fromEntries(Object.entries(S.CUES).map(([k, v]) => [k, Array.isArray(v) ? v.map(V) : V(v)]));
 
