@@ -5,7 +5,7 @@
 //     node scripts/make-voice-gemini.mjs --list                 … 使える TTS モデルを表示
 //     node scripts/make-voice-gemini.mjs --sample               … 声の聞き比べ（セリフ7番を声ごとに out/voice_gemini/ へ）
 //     node scripts/make-voice-gemini.mjs --voice Puck           … 8本を作って data/voice/ に保存
-//   オプション：--model <名前>（省略時は自動選択）、--only 5,7（指定した番号だけ作る）
+//   オプション：--model <名前>（省略時は gemini-2.5-flash-preview-tts）、--only 5,7（指定した番号だけ作る）
 // 演技の指示は下の STYLE と ACT（docs/voice_spec.md と同じ内容）。
 import fs from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -77,7 +77,9 @@ async function save({ pcm, rate }, file) {
 
 const models = await ttsModels();
 if (has('--list')) { console.log(models.join('\n')); process.exit(0); }
-const model = arg('--model', models.find((m) => /pro/.test(m)) || models[0]);
+// 既定は gemini-2.5-flash-preview-tts（Pro は無料枠では 429、3.8 Flash は演技指示まで読み上げてしまうため）
+const DEFAULT_MODEL = 'gemini-2.5-flash-preview-tts';
+const model = arg('--model', models.includes(DEFAULT_MODEL) ? DEFAULT_MODEL : models[0]);
 if (!model) { console.error('TTS モデルが見つかりません'); process.exit(1); }
 console.log('モデル:', model);
 
