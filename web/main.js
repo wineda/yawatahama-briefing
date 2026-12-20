@@ -15,6 +15,9 @@ const W = +params.get('w') || 1280, H = +params.get('h') || 720;
 const MODE = params.get('mode') || 'play';
 document.documentElement.style.setProperty('--w', W + 'px');
 document.documentElement.style.setProperty('--h', H + 'px');
+// 縦長（ショート動画用）：HUD の大きさを横幅基準にし、配置を縦向けに切り替える
+const PORTRAIT = H > W;
+if (PORTRAIT) { document.documentElement.classList.add('portrait'); document.documentElement.style.setProperty('--u', (W / 760) + 'px'); }
 
 // ---------- データ読み込み ----------
 const texLoader = new THREE.TextureLoader();
@@ -786,7 +789,7 @@ function renderAt(t) {
   camera.near = Math.min(5, Math.max(0.3, (cam.pos.y - ground) / 25));
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
-  camera.fov = cam.fov; camera.updateProjectionMatrix();
+  camera.fov = PORTRAIT ? Math.min(92, cam.fov * 1.45) : cam.fov; camera.updateProjectionMatrix(); // 縦長では縦の画角を広げて横の見え方を確保
   shared.uTime.value = t;
   shared.uPhoto.value = photoAt(t);
   shared.uGround.value = groundAt(t);

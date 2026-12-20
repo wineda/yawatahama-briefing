@@ -178,3 +178,24 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #shopbox .br { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
 #shopbox .lb { position: absolute; left: 0; top: calc(-20 * var(--u)); color: var(--acc); font-size: calc(10 * var(--u)); letter-spacing: 0.2em; white-space: nowrap; }
 #shopbox .lb .dim { color: var(--fg-dim); }
+
+/* ---------- 縦長（ショート動画用）の配置 ---------- */
+/* 下の約2割はショート動画の操作ボタンに隠れるので、字幕は画面の下から約26%に大きめに出す */
+.portrait #sub { bottom: 26%; left: calc(40 * var(--u)); right: calc(40 * var(--u)); font-size: calc(30 * var(--u)); line-height: 1.5; }
+.portrait #sub .spk { display: none; }
+.portrait #cand { bottom: auto; top: 58%; left: calc(40 * var(--u)); width: calc(280 * var(--u)); opacity: 0.85; }
+.portrait #br { bottom: auto; top: calc(215 * var(--u)); right: calc(40 * var(--u)); gap: calc(20 * var(--u)); }
+.portrait #lowalt { top: calc(290 * var(--u)); }
+.portrait #credit { bottom: 21%; left: calc(40 * var(--u)); right: calc(40 * var(--u)); font-size: calc(10 * var(--u)); line-height: 1.5; }
+.portrait #tl { left: calc(40 * var(--u)); }
+.portrait #tr { right: calc(40 * var(--u)); }
+/* 警告画面：エラーウィンドウを縦に散らす */
+.portrait #alert .al-bar.top { top: 14%; }
+.portrait #alert .al-bar.bot { bottom: 22%; }
+.portrait #alert .al-main { top: 46%; width: calc(640 * var(--u)); }
+.portrait #alert .al-main .big { font-size: calc(80 * var(--u)); }
+.portrait #alert .al-win { width: calc(330 * var(--u)); }
+.portrait #alert .w1 { left: calc(30 * var(--u)); top: 19%; }
+.portrait #alert .w2 { right: calc(30 * var(--u)); left: auto; top: 25%; }
+.portrait #alert .w3 { left: calc(30 * var(--u)); bottom: auto; top: 59%; }
+.portrait #alert .w4 { right: calc(30 * var(--u)); left: auto; bottom: auto; top: 64%; }
