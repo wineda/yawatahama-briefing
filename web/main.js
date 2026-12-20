@@ -664,16 +664,17 @@ function poseWalker(w, t) {
 }
 
 // ---------- ポストエフェクト ----------
+const HEAT_SOFT = +params.get('soft') || 3.0; // サーモグラフィで人をにじませる幅（1080p での1段あたりの画素数。大きいほどぼんやり）
 const composer = new EffectComposer(renderer);
 composer.setPixelRatio(1);
 composer.setSize(W, H);
 composer.addPass(new RenderPass(scene, camera));
 // サーモグラフィ：明るさ＝温度として、鉄の色（黒→紫→赤→橙→黄→白）に置き換える
 const thermal = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } },
+  uniforms: { tDiffuse: { value: null }, uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) }, uSoft: { value: HEAT_SOFT * Math.min(W, H) / 1080 } },
   vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse; uniform float uAmt; uniform float uTime; uniform vec2 uPx; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uAmt; uniform float uTime; uniform vec2 uPx; uniform float uSoft; varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 3.1) * 43758.5453); }
     vec3 iron(float t) {
       t = clamp(t, 0.0, 1.0);
@@ -690,7 +691,15 @@ const thermal = new ShaderPass({
       vec2 uv = vUv + vec2(sin(vUv.y * 90.0 + uTime * 9.0), 0.0) * 0.0012 * uAmt; // 熱のゆらぎ
       float T = 0.0; // 熱画像らしく少しぼかす
       for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) T += dot(texture2D(tDiffuse, uv + vec2(float(i), float(j)) * uPx * 1.5).rgb, vec3(0.3333));
-      T = T / 9.0 + (hash(floor(vUv / uPx / 2.0)) - 0.5) * 0.03;
+      T /= 9.0;
+      // 熱いもの（人）は広くにじませる：輪郭や関節の角が消えて、ぼんやりした熱のかたまりに見える
+      float Tw = 0.0, ws = 0.0;
+      for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) {
+        float w = exp(-float(i * i + j * j) / 4.5);
+        Tw += w * dot(texture2D(tDiffuse, uv + vec2(float(i), float(j)) * uPx * uSoft).rgb, vec3(0.3333)); ws += w;
+      }
+      Tw /= ws;
+      T = mix(T, Tw, smoothstep(0.26, 0.40, Tw)) + (hash(floor(vUv / uPx / 2.0)) - 0.5) * 0.03;
       vec3 c = pow(iron(T), vec3(2.2)); // 色は sRGB で決めて線形に戻す
       gl_FragColor = vec4(mix(base, c, uAmt), 1.0);
     }`,
