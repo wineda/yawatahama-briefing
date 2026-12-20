@@ -132,3 +132,13 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 #recon-name { font-size: calc(26 * var(--u)); font-weight: 700; letter-spacing: 0.06em; }
 #recon-sub { font-size: calc(10 * var(--u)); color: var(--fg-dim); }
 #recon-src { font-size: calc(9 * var(--u)); color: var(--fg-dim); margin-top: calc(2 * var(--u)); }
+
+/* サーモグラフィ中の表示 */
+#thermo { position: absolute; inset: 0; opacity: 0; }
+#thermo .tag { position: absolute; left: 0; right: 0; top: calc(100 * var(--u)); text-align: center; font-size: calc(11 * var(--u)); letter-spacing: 0.35em; }
+#thermo .info { position: absolute; left: 0; right: 0; top: calc(120 * var(--u)); text-align: center; font-size: calc(10 * var(--u)); letter-spacing: 0.2em; color: var(--fg-dim); }
+#thermo .scale { position: absolute; right: calc(230 * var(--u)); top: 30%; height: 40%; display: flex; flex-direction: column; align-items: center; gap: calc(4 * var(--u)); font-size: calc(9 * var(--u)); }
+#thermo .scale .bar { flex: 1; width: calc(8 * var(--u)); border: 1px solid var(--line); background: linear-gradient(to top, #000005, #1a004d, #80006b, #e01f0d, #ff8000, #ffdb33, #fffff0); }
+#tlabels .tl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(10 * var(--u)); color: var(--fg); transform-origin: 0 0; margin: calc(-14 * var(--u)) 0 0 calc(6 * var(--u)); opacity: 0; }
+#tlabels .tl::before { content: '+ '; color: var(--acc); }
+#tlabels .tl.hot { color: var(--acc); font-size: calc(11 * var(--u)); }

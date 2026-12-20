@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, QUEUE, STEAM } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -67,6 +67,9 @@ const shared = {
   uSeaUv: { value: new THREE.Vector4() }, // 海面用：全域写真のUV = xy + x*z + z*w（m単位の一次近似）
   uSeaUvZ: { value: new THREE.Vector2() },
   uRoute: { value: 0 },         // 地上ルートの点線の濃さ
+  uThermal: { value: 0 },
+  uPeople: { value: 0 },        // 行列の人を見せる度合い
+  uSteam: { value: new THREE.Vector2(STEAM[0], STEAM[1]) },       // サーモグラフィ表示の度合い（各シェーダーは明るさ＝温度として出す）
 };
 const FOG_GLSL = /* glsl */`
   uniform float uFog; uniform float uReal;
@@ -110,7 +113,7 @@ const FOG_GLSL = /* glsl */`
     fragmentShader: /* glsl */`
       varying float vH; varying vec3 vW; varying float vDepth; varying vec2 vUvB; varying vec2 vUvD;
       uniform vec4 uScan; uniform vec3 uFocus; uniform float uFocusAmt;
-      uniform sampler2D uPhotoB; uniform sampler2D uPhotoD; uniform float uPhoto;
+      uniform sampler2D uPhotoB; uniform sampler2D uPhotoD; uniform float uPhoto; uniform float uThermal; uniform vec2 uSteam;
       ${FOG_GLSL}
       float line(float v, float stepv, float wpx) { float f = v / stepv; float d = abs(fract(f - 0.5) - 0.5) / fwidth(f); return 1.0 - clamp(d / wpx, 0.0, 1.0); }
       void main() {
@@ -137,7 +140,9 @@ const FOG_GLSL = /* glsl */`
         // 注目範囲：オレンジは外周の細い円だけ。中は白い等高線を少し濃く
         col += vec3(0.80) * (1.0 - smoothstep(uFocus.y * 0.97, uFocus.y, fd)) * line(h, 5.0, 1.0) * 0.07 * uFocusAmt * flat_;
         col += vec3(1.0, 0.45, 0.10) * (1.0 - clamp(abs(fd - uFocus.y) / max(fwidth(fd), 1e-4) / 1.2, 0.0, 1.0)) * 0.8 * uFocusAmt;
-        gl_FragColor = vec4(applyFog(col, vDepth), 1.0);
+        // サーモグラフィ：地面は冷たく、店先の路面だけ少し温かい
+        float temp = mix(0.13 + 0.03 * clamp(h / 300.0, 0.0, 1.0), 0.05, sea) + 0.22 * exp(-distance(vW.xz, uSteam) / 7.0);
+        gl_FragColor = vec4(mix(applyFog(col, vDepth), vec3(temp), uThermal), 1.0);
       }`,
   });
   scene.add(new THREE.Mesh(geo, mat));
@@ -156,7 +161,7 @@ const FOG_GLSL = /* glsl */`
     uniforms: shared,
     vertexShader: /* glsl */`varying vec3 vW; varying float vDepth;
       void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: /* glsl */`varying vec3 vW; varying float vDepth; uniform float uTime;
+    fragmentShader: /* glsl */`varying vec3 vW; varying float vDepth; uniform float uTime; uniform float uThermal;
       uniform sampler2D uPhotoB; uniform vec4 uSeaUv; uniform vec2 uSeaUvZ;
       ${FOG_GLSL}
       float line(float v, float stepv) { float f = v / stepv; float d = abs(fract(f - 0.5) - 0.5) / fwidth(f); return 1.0 - clamp(d, 0.0, 1.0); }
@@ -168,7 +173,7 @@ const FOG_GLSL = /* glsl */`
         vec2 uv = uSeaUv.xy + vW.x * uSeaUv.zw + vW.z * uSeaUvZ;
         vec2 inB = step(vec2(0.0), uv) * step(uv, vec2(1.0));
         col = mix(col, texture2D(uPhotoB, uv).rgb * 1.1, uReal * inB.x * inB.y);
-        gl_FragColor = vec4(applyFog(col, vDepth), 1.0);
+        gl_FragColor = vec4(mix(applyFog(col, vDepth), vec3(0.05), uThermal), 1.0);
       }`,
   });
   scene.add(new THREE.Mesh(geo, mat));
@@ -233,7 +238,7 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
   const vs = /* glsl */`attribute float aT; attribute float aTag; varying float vT; varying float vTag; varying vec3 vW; varying float vDepth;
     void main() { vT = aT; vTag = aTag; vW = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
   const fs = (fill) => /* glsl */`varying float vT; varying float vTag; varying vec3 vW; varying float vDepth;
-    uniform vec3 uFocus; uniform float uFocusAmt; uniform vec4 uScan; uniform vec3 uSpot; uniform float uTime;
+    uniform vec3 uFocus; uniform float uFocusAmt; uniform vec4 uScan; uniform vec3 uSpot; uniform float uTime; uniform float uThermal; uniform vec2 uSteam;
     ${FOG_GLSL}
     void main() {
       ${fill ? 'if (uReal > 0.5) discard;' : ''}
@@ -256,7 +261,14 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
       a = mix(a, ${fill ? '0.016' : '0.75'}, pulse);
       col *= vTag > 9.0 ? 1.4 : 1.0;
       float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0));
-      gl_FragColor = vec4(mix(col * a${fill ? '' : ' * (1.0 - 0.8 * uReal)'}, vec3(0.004, 0.004, 0.005), fog), 1.0);
+      vec3 outc = mix(col * a${fill ? '' : ' * (1.0 - 0.8 * uReal)'}, vec3(0.004, 0.004, 0.005), fog);
+      // サーモグラフィ：建物は冷たい。店（ロンドン）の壁の下の方と、店先に近い壁は温かい
+      ${fill
+        ? `float shop = abs(vTag - 1.0) < 0.5 ? 1.0 : 0.0;
+      float temp = 0.17 + 0.05 * roof + shop * (0.22 + 0.18 * (1.0 - clamp(vT, 0.0, 1.0))) + 0.25 * exp(-distance(vW.xz, uSteam) / 5.0) * (1.0 - roof);
+      outc = mix(outc, vec3(temp), uThermal);`
+        : 'outc *= 1.0 - 0.75 * uThermal;'}
+      gl_FragColor = vec4(outc, 1.0);
     }`;
   const fillGeo = new THREE.BufferGeometry();
   fillGeo.setAttribute('position', new THREE.BufferAttribute(P, 3));
@@ -304,8 +316,8 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
   }
   const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3)); return g; };
   const vsA = /* glsl */`varying float vDepth; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
-  const fsA = (a) => /* glsl */`varying float vDepth; uniform float uFog; uniform float uReal;
-    void main() { float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0)); gl_FragColor = vec4(vec3(0.85, 0.88, 0.92) * ${a} * (1.0 - uReal) * (1.0 - fog), 1.0); }`;
+  const fsA = (a) => /* glsl */`varying float vDepth; uniform float uFog; uniform float uReal; uniform float uThermal;
+    void main() { float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0)); gl_FragColor = vec4(vec3(0.85, 0.88, 0.92) * ${a} * (1.0 - uReal) * (1.0 - 0.6 * uThermal) * (1.0 - fog), 1.0); }`;
   const opts = { uniforms: shared, vertexShader: vsA, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   scene.add(new THREE.Mesh(mk(fillP), new THREE.ShaderMaterial({ ...opts, fragmentShader: fsA('0.035'), side: THREE.DoubleSide })));
   scene.add(new THREE.LineSegments(mk(lineP), new THREE.ShaderMaterial({ ...opts, fragmentShader: fsA('0.55') })));
@@ -337,14 +349,14 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
     uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`attribute float aW; attribute float aS; varying float vW; varying float vS; varying float vDepth;
       void main() { vW = aW; vS = aS; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: /* glsl */`varying float vW; varying float vS; varying float vDepth; uniform float uFog; uniform float uReal; uniform float uTime;
+    fragmentShader: /* glsl */`varying float vW; varying float vS; varying float vDepth; uniform float uFog; uniform float uReal; uniform float uTime; uniform float uThermal;
       void main() {
         float major = step(3.0, vW);
         float a = mix(0.06, 0.17, major);
         float dot_ = major * step(0.93, fract(vS / 42.0 - uTime * 0.35));
         vec3 col = vec3(0.80, 0.86, 0.95) * a + vec3(0.55, 0.80, 1.0) * dot_ * 0.6;
         float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0));
-        gl_FragColor = vec4(col * (1.0 - 0.85 * uReal) * (1.0 - fog), 1.0);
+        gl_FragColor = vec4(col * (1.0 - 0.85 * uReal) * (1.0 - 0.9 * uThermal) * (1.0 - fog), 1.0);
       }`,
   })));
 }
@@ -368,8 +380,68 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
   scene.add(new THREE.LineSegments(geo, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`attribute float aS; varying float vS; void main() { vS = aS; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */`varying float vS; uniform float uRoute; uniform float uReal; uniform float uTime;
-      void main() { float dash = step(0.45, fract(vS / 7.0 - uTime * 0.6)); gl_FragColor = vec4(vec3(1.0, 0.45, 0.08) * dash * uRoute * (1.0 - uReal), 1.0); }`,
+    fragmentShader: /* glsl */`varying float vS; uniform float uRoute; uniform float uReal; uniform float uTime; uniform float uThermal;
+      void main() { float dash = step(0.45, fract(vS / 7.0 - uTime * 0.6)); gl_FragColor = vec4(vec3(1.0, 0.45, 0.08) * dash * uRoute * (1.0 - uReal) * (1.0 - uThermal), 1.0); }`,
+  })));
+}
+
+// ---------- ロンドンの前の行列（人）と湯気 ----------
+// 普段は白い線の人型。サーモグラフィでは体温で明るく光る
+{
+  const parts = [];
+  QUEUE.forEach(([x, z], k) => {
+    const g = Math.max(0, elevation(x, z)), h = 1.58 + ((k * 37) % 7) * 0.035, face = -Math.PI / 2 + ((k % 3) - 1) * 0.35;
+    const body = new THREE.CapsuleGeometry(0.21, h - 0.62, 3, 8).translate(0, (h - 0.24) / 2, 0);
+    const head = new THREE.SphereGeometry(0.115, 10, 8).translate(0, h - 0.1, 0);
+    const bag = k % 2 ? new THREE.BoxGeometry(0.12, 0.3, 0.28).translate(0.27, h * 0.52, 0) : null; // 手提げ袋（人によって）
+    for (const [geo, kind] of [[body, 0], [head, 1], ...(bag ? [[bag, 2]] : [])]) {
+      geo.rotateY(face).translate(x, g, z);
+      geo.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(kind), 1));
+      geo.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(k), 1));
+      parts.push(geo.index ? geo.toNonIndexed() : geo);
+    }
+  });
+  const merged = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'aKind', 'aSeed']) {
+    const arrs = parts.map((g) => g.attributes[name].array), size = parts[0].attributes[name].itemSize;
+    const all = new Float32Array(arrs.reduce((n, a) => n + a.length, 0));
+    let o = 0; for (const a of arrs) { all.set(a, o); o += a.length; }
+    merged.setAttribute(name, new THREE.BufferAttribute(all, size));
+  }
+  const vs = /* glsl */`attribute float aKind; attribute float aSeed; varying float vKind; varying float vSeed; varying vec3 vN; varying vec3 vV;
+    void main() { vKind = aKind; vSeed = aSeed; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+  const fs = /* glsl */`varying float vKind; varying float vSeed; varying vec3 vN; varying vec3 vV; uniform float uThermal; uniform float uTime; uniform float uReal; uniform float uPeople;
+    void main() {
+      float rim = pow(1.0 - abs(dot(vN, vV)), 2.0);
+      vec3 normal_ = vec3(0.010) + vec3(0.85, 0.88, 0.92) * rim * 0.55;          // 普段：黒い体に白い輪郭
+      float temp = (vKind > 1.5 ? 0.40 : vKind > 0.5 ? 0.97 : 0.80) + 0.04 * sin(uTime * 3.0 + vSeed * 1.7) - 0.10 * rim; // 頭が一番熱い
+      gl_FragColor = vec4(mix(normal_ * uPeople * (1.0 - uReal), vec3(temp) * uPeople, uThermal), 1.0);
+    }`;
+  scene.add(new THREE.Mesh(merged, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: vs, fragmentShader: fs })));
+}
+{
+  // 湯気：店先から立ちのぼる粒（サーモグラフィのときだけ見える）
+  const N = 900, P = new Float32Array(N * 3), R = new Float32Array(N);
+  for (let i = 0; i < N; i++) { R[i] = Math.random(); P.set([(Math.random() - 0.5) * 2.2, Math.random(), (Math.random() - 0.5) * 2.2], i * 3); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  geo.setAttribute('aR', new THREE.BufferAttribute(R, 1));
+  const g0 = Math.max(0, elevation(STEAM[0], STEAM[1]));
+  scene.add(new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: { ...shared, uBase: { value: new THREE.Vector3(STEAM[0], g0 + 1.6, STEAM[1]) } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`attribute float aR; uniform float uTime; uniform vec3 uBase; varying float vA;
+      void main() {
+        float life = fract(aR * 7.31 + uTime * (0.22 + 0.12 * aR));       // 0→1 で上へ
+        vec3 p = uBase + vec3(position.x * (0.6 + life * 1.8), life * 9.0, position.z * (0.6 + life * 1.8));
+        p.x += sin(uTime * 1.3 + aR * 20.0 + life * 4.0) * life * 1.2 - life * 1.5; // 風で少し通りへ流れる
+        vA = sin(3.14159 * life) * (1.0 - life * 0.5);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = (2.2 + 5.0 * life) * 260.0 / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */`varying float vA; uniform float uThermal;
+      void main() { float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vec3(0.075 * a * uThermal), 1.0); }`,
   })));
 }
 
@@ -378,6 +450,34 @@ const composer = new EffectComposer(renderer);
 composer.setPixelRatio(1);
 composer.setSize(W, H);
 composer.addPass(new RenderPass(scene, camera));
+// サーモグラフィ：明るさ＝温度として、鉄の色（黒→紫→赤→橙→黄→白）に置き換える
+const thermal = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uAmt: { value: 0 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1 / W, 1 / H) } },
+  vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform float uAmt; uniform float uTime; uniform vec2 uPx; varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + uTime * 3.1) * 43758.5453); }
+    vec3 iron(float t) {
+      t = clamp(t, 0.0, 1.0);
+      vec3 c = mix(vec3(0.0, 0.0, 0.02), vec3(0.10, 0.0, 0.30), smoothstep(0.0, 0.22, t));
+      c = mix(c, vec3(0.50, 0.0, 0.42), smoothstep(0.18, 0.38, t));
+      c = mix(c, vec3(0.88, 0.12, 0.05), smoothstep(0.36, 0.55, t));
+      c = mix(c, vec3(1.0, 0.50, 0.0), smoothstep(0.52, 0.70, t));
+      c = mix(c, vec3(1.0, 0.86, 0.20), smoothstep(0.68, 0.86, t));
+      return mix(c, vec3(1.0, 1.0, 0.92), smoothstep(0.86, 1.0, t));
+    }
+    void main() {
+      vec3 base = texture2D(tDiffuse, vUv).rgb;
+      if (uAmt <= 0.001) { gl_FragColor = vec4(base, 1.0); return; }
+      vec2 uv = vUv + vec2(sin(vUv.y * 90.0 + uTime * 9.0), 0.0) * 0.0012 * uAmt; // 熱のゆらぎ
+      float T = 0.0; // 熱画像らしく少しぼかす
+      for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) T += dot(texture2D(tDiffuse, uv + vec2(float(i), float(j)) * uPx * 1.5).rgb, vec3(0.3333));
+      T = T / 9.0 + (hash(floor(vUv / uPx / 2.0)) - 0.5) * 0.03;
+      vec3 c = pow(iron(T), vec3(2.2)); // 色は sRGB で決めて線形に戻す
+      gl_FragColor = vec4(mix(base, c, uAmt), 1.0);
+    }`,
+});
+composer.addPass(thermal);
 const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.35, 0.3, 0.32);
 composer.addPass(bloom);
 const glitch = new ShaderPass({
@@ -498,6 +598,7 @@ function updateMarkers(t) {
 // ---------- HUD ----------
 const voiceIndex = await fetch('/data/voice/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const VOICE = voiceSchedule(voiceIndex ? voiceIndex.lines : null); // ナレーションの開始時刻と長さ
+if (voiceIndex && voiceIndex.speaker) document.getElementById('credit-voice').textContent = `ナレーション：${voiceIndex.speaker}`;
 const $ = (id) => document.getElementById(id);
 const pad = (n, d = 2) => String(Math.floor(n)).padStart(d, '0');
 
@@ -604,9 +705,12 @@ function renderAt(t) {
   shared.uPhoto.value = photoAt(t);
   shared.uGround.value = groundAt(t);
   shared.uRoute.value = routeLineAt(t);
+  shared.uPeople.value = Math.min(1, Math.max(0, (t - 17.0) / 0.8)) * (1 - Math.min(1, Math.max(0, (t - 31.0) / 1.0)));
+  const th = thermalAt(t);
+  shared.uThermal.value = th; thermal.uniforms.uAmt.value = th; thermal.uniforms.uTime.value = t;
   const real = realAt(t);
   shared.uReal.value = real;
-  bloom.strength = 0.35 * (1 - 0.8 * real);
+  bloom.strength = 0.35 * (1 - 0.8 * real) * (1 - 0.3 * th);
   glitch.uniforms.uGlitch.value = glitchAt(t);
   glitch.uniforms.uSeed.value = Math.floor(t * 30) % 97;
   document.getElementById('realtag').style.opacity = real > 0.5 ? 1 : 0;
@@ -643,6 +747,23 @@ function renderAt(t) {
   composer.render();
   updateHud(t);
   updateMarkers(t);
+  updateThermalHud(t, th);
+}
+// サーモグラフィ中の表示：温度の目盛り、人の体温、湯気
+const tLabels = document.getElementById('tlabels');
+const tNodes = [...[2, 4, 6].map((k) => [...QUEUE[k], k]).map(([x, z, k]) => ({ x, z, y: Math.max(0, elevation(x, z)) + 1.9, text: `${(36.1 + ((k * 7) % 9) / 10).toFixed(1)}°C` })),
+  { x: STEAM[0], z: STEAM[1], y: Math.max(0, elevation(STEAM[0], STEAM[1])) + 6.5, text: 'HEAT PLUME // 店内から放熱', hot: true }].map((n) => {
+  const el = document.createElement('div'); el.className = 'tl' + (n.hot ? ' hot' : ''); el.textContent = n.text; tLabels.appendChild(el); return { ...n, el };
+});
+function updateThermalHud(t, th) {
+  $('thermo').style.opacity = th > 0.5 ? 1 : 0;
+  $('lowalt').style.visibility = th > 0.5 ? 'hidden' : 'visible';
+  for (const n of tNodes) {
+    const v = new THREE.Vector3(n.x, n.y, n.z).project(camera);
+    const show = th > 0.5 && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+    n.el.style.opacity = show ? 1 : 0;
+    if (show) n.el.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * H).toFixed(1)}px)`;
+  }
 }
 
 // 字形の先読み（日本語フォントは文字ごとに分割読込のため）

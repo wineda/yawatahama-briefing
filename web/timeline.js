@@ -209,3 +209,20 @@ export const INTEL = [
   [20.4, 21.3, 'SNS', '行列の写真'],
   [23.7, 24.5, 'SNS', '料理の写真'],
 ];
+
+// サーモグラフィ表示に切り替える時間 [開始, 終了]（行列の人の熱、店から立ちのぼる湯気）
+export const THERMAL = [[19.9, 21.3], [22.3, 24.5]];
+export function thermalAt(t) {
+  let v = 0;
+  for (const [a, b] of THERMAL) if (t >= a - 0.05 && t <= b) {
+    const lt = t - a;
+    const on = lt < 0.15 ? (Math.floor(lt * 40) % 2 ? 0.3 : 1) : 1; // 切り替えの瞬間はチラつく
+    v = Math.max(v, on * (1 - smooth((t - (b - 0.12)) / 0.12)));
+  }
+  return v;
+}
+// ロンドンの前の行列（人の位置 [x, z]）と、店先の湯気の出どころ
+export const QUEUE = [
+  [89.7, 521.6], [89.5, 523.2], [89.8, 524.9], [90.3, 526.8], [90.6, 528.6], [90.4, 530.4], [90.8, 532.1], [90.6, 533.9],
+];
+export const STEAM = [90.8, 520.4];
