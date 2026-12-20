@@ -1,56 +1,60 @@
 // ナレーションを Gemini の音声生成（TTS）で作り、data/voice/ に保存する。
 //   キー：環境変数 GEMINI_API_KEY（クラウド環境の設定で登録）
 //   この環境では Node の fetch をプロキシ経由にするため NODE_USE_ENV_PROXY=1 を付けて実行する
+//
+// 声のトーンをそろえるため、8本を「1つの台本」として1回の API 呼び出しで読ませ、
+// 生成された1本の音声をセリフ間の無音で8つに切り分ける（docs/handoff_voice_consistency.md）。
+//
 //   使い方：
-//     node scripts/make-voice-gemini.mjs --list                 … 使える TTS モデルを表示
-//     node scripts/make-voice-gemini.mjs --sample               … 声の聞き比べ（セリフ7番を声ごとに out/voice_gemini/ へ）
-//     node scripts/make-voice-gemini.mjs --voice Puck           … 8本を作って data/voice/ に保存
-//   オプション：--model <名前>（省略時は gemini-2.5-flash-preview-tts）、--out <フォルダ>（保存先。省略時は data/voice）、--only 5,7（指定した番号だけ作る）
-// 演技の指示は下の STYLE と ACT（docs/voice_spec.md と同じ内容）。
+//     node scripts/make-voice-gemini.mjs --list              … 使える TTS モデルを表示
+//     node scripts/make-voice-gemini.mjs                     … 8本を作り data/voice/raw/ と data/voice/ に保存
+//     node scripts/make-voice-gemini.mjs --takes 3           … 同じ設定で3回作り out/voice_takes/take1〜3/ へ（聞き比べ用）
+//     node scripts/make-voice-gemini.mjs --process           … API を呼ばず、data/voice/raw/ から後処理だけやり直す
+//     node scripts/make-voice-gemini.mjs --sample            … 声の聞き比べ（セリフ7番を声ごとに out/voice_gemini/ へ）
+//   オプション：--model <名前>（既定 gemini-3.8-flash-tts）、--voice <声>（既定 Fenrir）
+//
+// セリフ本文は web/story.js の PHASES[].say（読み用）→ なければ .line を唯一の元にする。
 import fs from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
-import { PHASES } from '../web/timeline.js';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { PHASES } from '../web/story.js';
 
-const KEY = process.env.GEMINI_API_KEY;
-if (!KEY) { console.error('GEMINI_API_KEY が設定されていません'); process.exit(1); }
-const API = 'https://generativelanguage.googleapis.com/v1beta';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const has = (k) => process.argv.includes(k);
+const MODEL = arg('--model', 'gemini-3.8-flash-tts');
+const VOICE = arg('--voice', 'Fenrir');
+const API = 'https://generativelanguage.googleapis.com/v1beta';
 
-// 全体の演技指示
-const STYLE = '中性的な声（男性とも女性とも取れる）、10代後半〜20代前半。生意気で皮肉屋、だるそうなハッカー。' +
-  'やや早口でぶっきらぼう、語尾は投げやり。声は張らず、ヘッドセットのマイクに近い距離で話す。アニメっぽい高い声や、アナウンサーの丁寧さは避ける。';
-// セリフごとの感情（番号 → 指示）
-const ACT = {
-  1: '空腹でだるい。最初の「お腹すいた」はため息まじりで小さく。後半は面倒くさそうに命令する。',
-  2: '少しだけ興味が出る。「だらけじゃん」は皮肉っぽく、ちょっと笑いまじり。',
-  3: '集中して得意げ。「ロンドン」の前に少し間を置き、狙いを定めるように。',
-  4: '前半は淡々と。「いい匂いしそう」は思わず本音がこぼれる感じで、少し声がゆるむ。',
-  5: '店名は確認するように淡々と。「うわ、」で本気で驚き、「行列できてるし」は呆れと焦り。',
-  6: '前半は写真を見て思わずうっとり、よだれが出そうな感じ。「ずるくない？」は拗ねて悔しそうに。',
-  7: '一番の見せ場。「はあ？」は強く、自分にキレる。「なんでこれ調べてんの」は早口でイライラ。最後の「お腹へった」は急に情けなく力が抜ける。',
-  8: '「もういい、終わり」は投げやりに。少し間を置いて「ロンドン行く」は、ちょっと嬉しそうに決める。',
-};
-// 3.8 系の TTS は、日本語でも英語でも、文で書いた指示は読み上げてしまう。
-// 角かっこの短い英語タグ（[sighs] など）なら読まずに演技に使うので、セリフにタグを挟んだ版を使う。
-// ※ セリフ本文は web/timeline.js と同じにしておくこと（変えたらここも直す）
-const TAGGED = {
-  1: '[sighs, tired] …お腹すいた。[lazy, bossy] 八幡浜の情報、全部出して。',
-  2: '[bored] 港町ね。[sarcastic, slight laugh] ちゃんぽんの店だらけじゃん。',
-  3: '[focused, smug] 狙いは一軒。新町の老舗、[short pause] ロンドン。',
-  4: '[flat] アーケードに入るよ。[softly, longing] …いい匂いしそう。',
-  5: '[flat] お食事処ロンドン。[surprised] …うわ、[exasperated] 行列できてるし。',
-  6: '[dreamy] 野菜たっぷりのちゃんぽんに、焼き飯つき。[sulky] …ずるくない？',
-  7: '[annoyed, sharp] …はあ？ [fast, irritated] なんでこれ調べてんの。[deflated, pathetic] お腹へった。',
-  8: '[dismissive] もういい、終わり。[pause] [slightly happy] ロンドン行く。',
-};
-// 読み間違えやすい地名は、TTS に渡す前にひらがなへ置き換える
-const READING = { '港町': 'みなとまち', '新町': 'しんまち' };
+// ===== 台本 =====
+
+// 読み間違えやすい語は、TTS に渡す前にひらがなへ置き換える
+const READING = { '港町': 'みなとまち', '新町': 'しんまち', '一軒': 'いっけん' };
 const yomi = (t) => Object.entries(READING).reduce((x, [k, v]) => x.split(k).join(v), t);
-// 聞き比べ用の声（Gemini の既定の声から、中性的・若め・勢いのあるもの）
-const SAMPLE_VOICES = ['Puck', 'Fenrir', 'Leda', 'Zephyr', 'Kore', 'Orus'];
+const LINES = PHASES.filter((p) => p.line).map((p) => ({ no: p.no, text: yomi((p.say || p.line).replace(/…+/g, '…')) }));
+
+// 全セリフ共通の声（3.8 系は文の指示を読み上げてしまうので、角かっこの短い英語タグで渡す）
+const VOICE_TAG = '[young androgynous voice, low-key, bored hacker, close mic, same tone throughout]';
+// 感情タグは控えめに。大きく変えるのは7番だけ
+const LINE_TAG = { 1: '[sighs]', 7: '[annoyed]' };
+// セリフ間の区切り。ただし間の長さは毎回ばらつき、セリフ途中の「……」の間と見分けがつかないこともあるので、
+// 切り分けは下の split() で Gemini に位置を聞いて行う
+const GAP = '[long pause]';
+
+function prompt(model) {
+  if (/3\.8/.test(model)) {
+    return VOICE_TAG + '\n' + LINES.map((l) => `${LINE_TAG[l.no] ? LINE_TAG[l.no] + ' ' : ''}${l.text}`).join(`\n${GAP}\n`);
+  }
+  // 2.5 系などは日本語の文の指示を読み上げないので、指示文で渡す
+  return '次の台本を、一人の人物として最初から最後まで同じ声・同じ距離感で読み上げてください。' +
+    '中性的な声、10代後半〜20代前半、だるそうで皮肉屋のハッカー。声は張らず、ヘッドセットのマイクに近い距離で。' +
+    '各セリフの間は必ず2秒あけてください。台本以外は読まないこと。\n\n' +
+    LINES.map((l) => `「${l.text}」`).join('\n\n');
+}
+
+// ===== API =====
 
 async function api(path, body) {
+  const KEY = process.env.GEMINI_API_KEY;
+  if (!KEY) { console.error('GEMINI_API_KEY が設定されていません'); process.exit(1); }
   const res = await fetch(`${API}/${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { 'x-goog-api-key': KEY, 'Content-Type': 'application/json' },
@@ -61,67 +65,198 @@ async function api(path, body) {
   return JSON.parse(text);
 }
 
-async function ttsModels() {
-  const d = await api('models?pageSize=200');
-  return d.models.filter((m) => /tts/i.test(m.name)).map((m) => m.name.replace('models/', ''));
-}
-
-async function speak(model, voice, no) {
-  const p = PHASES.find((q) => q.no === no);
-  const line = p.line.replace(/……/g, '…');
-  const prompt = /3\.8/.test(model)
-    ? (TAGGED[no] || `[sarcastic, bored] ${line}`)
-    : `次のセリフを、日本語で演じて読み上げてください。\n声と人物：${STYLE}\nこのセリフの演技：${ACT[no]}\nセリフ：「${line}」`;
-  const d = await api(`models/${model}:generateContent`, {
-    contents: [{ parts: [{ text: yomi(prompt) }] }],
+// テキストを読ませ、24kHz などの生 PCM を 48kHz モノラル wav にして保存する
+async function tts(text, voice, file) {
+  const d = await api(`models/${MODEL}:generateContent`, {
+    contents: [{ parts: [{ text }] }],
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
   });
   const part = d.candidates?.[0]?.content?.parts?.find((x) => x.inlineData);
   if (!part) throw new Error('音声が返ってきませんでした: ' + JSON.stringify(d).slice(0, 300));
-  const m = /rate=(\d+)/.exec(part.inlineData.mimeType || '');
-  return { pcm: Buffer.from(part.inlineData.data, 'base64'), rate: m ? +m[1] : 24000 };
+  const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);
+  await fs.writeFile(file + '.pcm', Buffer.from(part.inlineData.data, 'base64'));
+  ff(['-f', 's16le', '-ar', String(rate), '-ac', '1', '-i', file + '.pcm', '-ar', '48000', '-ac', '1', '-sample_fmt', 's16', file]);
+  await fs.unlink(file + '.pcm');
 }
 
-// 生の PCM を、前後の無音を詰めた 48kHz モノラル wav にする
-async function save({ pcm, rate }, file) {
-  const raw = file + '.raw';
-  await fs.writeFile(raw, pcm);
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 's16le', '-ar', String(rate), '-ac', '1', '-i', raw,
-    '-af', 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,adelay=50,apad=pad_dur=0.12',
-    '-ar', '48000', '-ac', '1', '-sample_fmt', 's16', file]);
-  await fs.unlink(raw);
-  return +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString().trim();
-}
+// ===== 音声処理（ffmpeg） =====
 
-const models = await ttsModels();
-if (has('--list')) { console.log(models.join('\n')); process.exit(0); }
-// 既定は gemini-2.5-flash-preview-tts（Pro は無料枠では 429、3.8 Flash は演技指示まで読み上げてしまうため）
-const DEFAULT_MODEL = 'gemini-2.5-flash-preview-tts';
-const model = arg('--model', models.includes(DEFAULT_MODEL) ? DEFAULT_MODEL : models[0]);
-if (!model) { console.error('TTS モデルが見つかりません'); process.exit(1); }
-console.log('モデル:', model);
+const ff = (a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
+const stderrOf = (a) => spawnSync('ffmpeg', ['-hide_banner', '-nostats', ...a, '-f', 'null', '-']).stderr.toString();
+const dur = (f) => +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim();
 
-if (has('--sample')) {
-  const no = +arg('--line', 7);
-  await fs.mkdir('out/voice_gemini', { recursive: true });
-  for (const v of SAMPLE_VOICES) {
-    const dur = await save(await speak(model, v, no), `out/voice_gemini/${no}_${v}.wav`);
-    console.log(`${v}  ${dur.toFixed(2)}秒`);
+// 無音区間 [{s, e}] を返す
+function silences(file, db = -40, min = 0.45) {
+  const out = stderrOf(['-i', file, '-af', `silencedetect=noise=${db}dB:d=${min}`]);
+  const r = []; let s = null;
+  for (const m of out.matchAll(/silence_(start|end): ([\d.]+)/g)) {
+    if (m[1] === 'start') s = +m[2]; else if (s !== null) { r.push({ s, e: +m[2] }); s = null; }
   }
-  process.exit(0);
+  return r;
 }
 
-const voice = arg('--voice', 'Puck');
-const only = arg('--only', '') ? arg('--only').split(',').map(Number) : null;
-const outDir = arg('--out', 'data/voice');
-await fs.mkdir(outDir, { recursive: true });
-const idxFile = `${outDir}/index.json`;
-const old = JSON.parse(await fs.readFile(idxFile, 'utf8').catch(() => '{"lines":{}}'));
-const lines = only ? old.lines : {};
-for (const p of PHASES) {
-  if (!p.line || (only && !only.includes(p.no))) continue;
-  const dur = await save(await speak(model, voice, p.no), `${outDir}/${p.no}.wav`);
-  lines[p.no] = { dur: +dur.toFixed(3) };
-  console.log(`${p.no}  ${dur.toFixed(2)}秒  ${p.line}`);
+// ===== 切り分け =====
+// セリフ間の間と、セリフ途中の「……」の間は長さが重なるため、無音の長さだけでは切れない。
+//  1) Gemini（音声を聞けるモデル）に各セリフの読み始めの時刻を聞き、その近くの無音で切る
+//  2) うまくいかなければ、文字数から見積もった位置の近くの長い無音で切る
+// どちらも、切った8本を Gemini に聞かせて「i 本目にセリフ i だけが入っているか」を確かめ、合格した方を使う。
+const EAR = 'gemini-3.5-flash-lite';
+const SCRIPT_LIST = PHASES.filter((p) => p.line).map((p, i) => `${i + 1}. ${p.line}`).join('\n');
+const b64 = async (f) => (await fs.readFile(f)).toString('base64');
+
+async function listen(parts) {
+  const d = await api(`models/${EAR}:generateContent`, { contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } });
+  return JSON.parse(d.candidates?.[0]?.content?.parts?.[0]?.text || 'null');
 }
-await fs.writeFile(idxFile, JSON.stringify({ speaker: `Gemini TTS（${voice}）`, lines }, null, 1));
+
+// 無音の候補（中央の時刻 t、終わり e、長さ len）
+const gaps = (full, total) => silences(full, -40, 0.25).filter((x) => x.s > 0.2 && x.e < total - 0.2)
+  .map((x) => ({ t: (x.s + x.e) / 2, e: x.e, len: x.e - x.s }));
+
+// 候補の中から、cost(k, 候補) の合計が最小になる n-1 個を順番どおりに選ぶ（動的計画法）
+function choose(cand, n, cost) {
+  const best = [], from = [];
+  for (let k = 0; k < n - 1; k++) {
+    best[k] = []; from[k] = [];
+    for (let j = 0; j < cand.length; j++) {
+      if (k === 0) { best[k][j] = cost(k, cand[j]); continue; }
+      let m = Infinity, a = -1;
+      for (let i = 0; i < j; i++) if (best[k - 1][i] < m) { m = best[k - 1][i]; a = i; }
+      best[k][j] = m + cost(k, cand[j]); from[k][j] = a;
+    }
+  }
+  let j = best[n - 2].indexOf(Math.min(...best[n - 2]));
+  const cuts = [];
+  for (let k = n - 2; k >= 0; k--) { cuts.unshift(cand[j].t); j = from[k][j]; }
+  return cuts;
+}
+
+async function byEar(full, total, cand, n) {
+  const starts = await listen([{ inlineData: { mimeType: 'audio/wav', data: await b64(full) } },
+    { text: `この音声は、次の${n}つのセリフを順番に読み上げたものです。\n${SCRIPT_LIST}\n各セリフの読み始めの時刻（秒）を数値の JSON 配列で答えてください。` }]);
+  if (!Array.isArray(starts) || starts.length !== n) return null;
+  // k+1 番目のセリフの読み始め ≒ 無音の終わり。ずれが小さく、長い無音を選ぶ
+  return choose(cand, n, (k, c) => Math.abs(c.e - +starts[k + 1]) - 0.3 * c.len);
+}
+
+function byLength(total, cand, n) {
+  const w = LINES.map((l) => l.text.replace(/[…、。？！\s]/g, '').length), sum = w.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  const expect = w.slice(0, -1).map((x) => (acc += x) / sum * total), unit = total / n;
+  return choose(cand, n, (k, c) => 3 * ((c.t - expect[k]) / unit) ** 2 - c.len);
+}
+
+// 切った音声が正しいか確かめる。
+// 期待するセリフを見せると聞こえていない言葉まで補ってしまうので、見せずにひらがなで書き起こさせ、
+// 読み（PHASES[].say）と機械的に比べる。境目がずれると、書き起こしの長さが大きく変わる（半分や1.4倍など）。
+const toHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const kana = (s) => toHira(s).replace(/[^ぁ-ゖー]/g, '').replace(/^[あはおわふうんー]+(?=.{4})/, ''); // 頭のため息は無視
+function similarity(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return 1 - d[a.length][b.length] / Math.max(a.length, b.length, 1);
+}
+async function hearKana(file) {
+  const r = await listen([{ inlineData: { mimeType: 'audio/wav', data: await b64(file) } },
+    { text: 'この日本語の音声で話されている言葉を、聞こえた音のとおり最初から最後まで、すべてひらがなで書き起こしてください。漢字・カタカナは使わない。JSON {"hiragana": "..."} だけを出力。' }]);
+  let h = r?.hiragana || '';
+  if (/[一-龯]/.test(h)) h = (await listen([{ text: `次の文の読みを、すべてひらがなにして JSON {"hiragana": "..."} で出力：${h}` }]))?.hiragana || h;
+  return h;
+}
+async function check(files) {
+  let ok = true;
+  for (const [i, f] of files.entries()) {
+    const heard = kana(await hearKana(f)), want = kana(LINES[i].text);
+    const ratio = heard.length / want.length, sim = similarity(heard, want);
+    const good = ratio > 0.7 && ratio < 1.3 && sim > 0.55;
+    if (!good) { ok = false; console.log(`    ${LINES[i].no}番：長さ比 ${ratio.toFixed(2)} 一致度 ${sim.toFixed(2)}「${heard}」`); }
+  }
+  return ok;
+}
+
+async function split(full, outFiles) {
+  const total = dur(full), n = outFiles.length, cand = gaps(full, total);
+  if (cand.length < n - 1) throw new Error(`切れ目が足りません（無音 ${cand.length} か所、必要 ${n - 1}）`);
+  for (const [name, plan] of [['位置を聞く', () => byEar(full, total, cand, n)], ['文字数', () => byLength(total, cand, n)]]) {
+    const cuts = await plan();
+    if (!cuts) continue;
+    const edges = [0, ...cuts, total];
+    outFiles.forEach((f, i) => ff(['-i', full, '-ss', edges[i].toFixed(3), '-to', edges[i + 1].toFixed(3), '-c', 'copy', f]));
+    const ok = await check(outFiles);
+    console.log(`  切り分け（${name}）${ok ? '合格' : '不合格'}：${cuts.map((x) => x.toFixed(2)).join(', ')}`);
+    if (ok) return edges;
+  }
+  throw new Error('セリフごとにうまく切り分けられませんでした');
+}
+
+// 後処理：前後の無音を削る → 0.3秒を超える間を0.3秒に詰める → 8%速く → 同じ音量（LUFS）にそろえる
+const TARGET_LUFS = -18;
+function polish(src, dst) {
+  const shape = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,' +
+    'silenceremove=stop_periods=-1:stop_duration=0.3:stop_threshold=-45dB:stop_silence=0.3,atempo=1.08';
+  const m = /"input_i" : "(-?[\d.]+)"/.exec(stderrOf(['-i', src, '-af', `${shape},loudnorm=print_format=json`]));
+  const gain = m ? TARGET_LUFS - +m[1] : 0;
+  ff(['-i', src, '-af', `${shape},volume=${gain.toFixed(2)}dB,alimiter=limit=0.89,adelay=50,apad=pad_dur=0.12`,
+    '-ar', '48000', '-ac', '1', '-sample_fmt', 's16', dst]);
+  return dur(dst);
+}
+
+// ===== 実行 =====
+
+const rawFiles = (dir) => LINES.map((l) => `${dir}/${l.no}.wav`);
+
+// 1回分を作る：台本を読ませて full.wav → 切り分けて raw/N.wav → 後処理して N.wav
+async function make(dir, rawDir) {
+  await fs.mkdir(rawDir, { recursive: true });
+  const full = `${rawDir}/full.wav`;
+  await tts(prompt(MODEL), VOICE, full);
+  console.log(`  生成 ${dur(full).toFixed(2)}秒`);
+  await split(full, rawFiles(rawDir));
+  return finish(dir, rawDir);
+}
+
+async function finish(dir, rawDir) {
+  const lines = {};
+  for (const l of LINES) {
+    const d = polish(`${rawDir}/${l.no}.wav`, `${dir}/${l.no}.wav`);
+    lines[l.no] = { dur: +d.toFixed(3) };
+    console.log(`  ${l.no}  ${d.toFixed(2)}秒  ${l.text}`);
+  }
+  await fs.writeFile(`${dir}/index.json`, JSON.stringify({ speaker: `Gemini TTS（${VOICE}, ${MODEL}）`, lines }, null, 1));
+}
+
+if (has('--list')) {
+  const d = await api('models?pageSize=200');
+  console.log(d.models.filter((m) => /tts/i.test(m.name)).map((m) => m.name.replace('models/', '')).join('\n'));
+} else if (has('--sample')) {
+  const no = +arg('--line', 7), l = LINES.find((x) => x.no === no);
+  await fs.mkdir('out/voice_gemini', { recursive: true });
+  for (const v of ['Puck', 'Fenrir', 'Leda', 'Zephyr', 'Kore', 'Orus']) {
+    const f = `out/voice_gemini/${no}_${v}.wav`;
+    await tts(/3\.8/.test(MODEL) ? `${VOICE_TAG}\n${l.text}` : prompt(MODEL).split('\n\n')[0] + `\n\n「${l.text}」`, v, f + '.tmp.wav');
+    console.log(`${v}  ${polish(f + '.tmp.wav', f).toFixed(2)}秒`);
+    await fs.unlink(f + '.tmp.wav');
+  }
+} else if (has('--resplit')) {
+  // API を呼ばず、保存済みの full.wav から切り分けと後処理をやり直す（--resplit out/voice_takes/take2）
+  const dir = arg('--resplit');
+  await split(`${dir}/raw/full.wav`, rawFiles(`${dir}/raw`));
+  await finish(dir, `${dir}/raw`);
+} else if (has('--process')) {
+  console.log('data/voice/raw/ から後処理');
+  await finish('data/voice', 'data/voice/raw');
+} else if (has('--takes')) {
+  const n = +arg('--takes', 3);
+  console.log(`モデル: ${MODEL}  声: ${VOICE}  ${n}回`);
+  for (let i = 1; i <= n; i++) {
+    console.log(`take${i}`);
+    const dir = `out/voice_takes/take${i}`;
+    await fs.mkdir(dir, { recursive: true });
+    try { await make(dir, `${dir}/raw`); } catch (e) { console.log('  失敗：' + e.message.slice(0, 200)); }
+  }
+} else {
+  console.log(`モデル: ${MODEL}  声: ${VOICE}`);
+  await make('data/voice', 'data/voice/raw');
+}
