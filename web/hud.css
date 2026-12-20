@@ -240,3 +240,26 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 .portrait #prompt .pbox { width: calc(660 * var(--u)); }
 .portrait #prompt .pl { font-size: calc(36 * var(--u)); }
 .portrait #prompt .ph { font-size: calc(15 * var(--u)); }
+
+/* ショート版：美味しいものの候補と、ちゃんぽんの検索ヒット */
+#cands { position: absolute; inset: 0; pointer-events: none; }
+#cands .cand { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform, opacity; }
+#cands .cand .dot { position: absolute; width: calc(8 * var(--u)); height: calc(8 * var(--u)); transform: translate(-50%, -50%); border: 1px solid #fff; background: rgba(255, 255, 255, 0.25); }
+#cands .cand .ld { position: absolute; height: 1px; background: #fff; transform-origin: 0 0; }
+#cands .cand .lb { position: absolute; white-space: nowrap; padding: calc(4 * var(--u)) calc(8 * var(--u)); background: rgba(0, 0, 0, 0.7); border-left: 2px solid #fff; transform-origin: 0 50%; }
+#cands .cand.left .lb { border-left: none; border-right: 2px solid #fff; text-align: right; transform-origin: 100% 50%; }
+#cands .cand .e { font-size: calc(9 * var(--u)); letter-spacing: 0.15em; color: var(--fg-dim); }
+#cands .cand .n { font-size: calc(17 * var(--u)); font-weight: 700; color: #fff; }
+#cands .cand .c { font-size: calc(10 * var(--u)); color: var(--fg-dim); }
+#cands .cand.on .dot { border-color: var(--acc); background: var(--acc); }
+#cands .cand.on .ld { background: var(--acc); }
+#cands .cand.on .lb { border-color: var(--acc); }
+#cands .cand.on .e, #cands .cand.on .c { color: var(--acc); }
+#cands .hit { position: absolute; left: 0; top: 0; width: calc(10 * var(--u)); height: calc(10 * var(--u)); border: 1.5px solid var(--acc); border-radius: 50%; opacity: 0; box-shadow: 0 0 calc(6 * var(--u)) rgba(255, 154, 42, 0.6); }
+#cands .hitlab { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: calc(15 * var(--u)); font-weight: 700; color: #fff; background: rgba(0, 0, 0, 0.7); border: 1px solid var(--acc); padding: calc(4 * var(--u)) calc(10 * var(--u)); opacity: 0; }
+#cands .hitlab .mono { font-size: calc(10 * var(--u)); letter-spacing: 0.15em; color: var(--acc); }
+#cands .hitlab b { color: var(--acc); }
+.portrait #cands .cand .n { font-size: calc(24 * var(--u)); }
+.portrait #cands .cand .e { font-size: calc(12 * var(--u)); }
+.portrait #cands .cand .c { font-size: calc(14 * var(--u)); }
+.portrait #cands .hitlab { font-size: calc(22 * var(--u)); }

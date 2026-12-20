@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
 import { CAST, PEOPLE_TEMP, buildRig, standPose, walkPose } from './people.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM, NUC, SHOP_FOCUS, THERMAL, SHORT, PROMPT, END_CUT, staticAt } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM, NUC, SHOP_FOCUS, THERMAL, SHORT, PROMPT, CANDS, END_CUT, staticAt } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -993,6 +993,7 @@ function updateHud(t) {
   $('lowalt').style.opacity = g * (Math.floor(t * 3) % 2 ? 0.35 : 1);
 
   updatePrompt(t);
+  updateCands(t);
   const intro = introAt(t);
   $('intro').style.opacity = intro;
   $('intro').style.letterSpacing = `${(1 - intro) * 0.2}em`;
@@ -1152,6 +1153,82 @@ function updateStatic(t) {
     d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
   }
   staticCtx.putImageData(staticImg, 0, 0);
+}
+// ショート版：プロンプトの答え（美味しいものの候補が地図に出る → ちゃんぽんが選ばれる → 町中の検索ヒットが光る）
+const candWrap = document.createElement('div');
+candWrap.id = 'cands';
+hudRoot().appendChild(candWrap);
+function hudRoot() { return document.querySelector('.hud'); }
+// ラベルの位置（地点からのずれ。画面幅 760 を基準にした単位。負の x は左側に出す）。重ならないように1つずつ決める
+const CAND_OFF = [[70, -170], [-90, 110], [-30, -250], [80, 150]];
+const candEls = SHORT ? CANDS.items.map(([name, en, pct, poi, dx, dz, t0], i) => {
+  const el = document.createElement('div');
+  el.className = 'cand' + (i === 0 ? ' top' : '');
+  el.innerHTML = `<div class="dot"></div><div class="ld"></div><div class="lb"><div class="e mono">#${i + 1} ${en}</div><div class="n jp">${name}</div><div class="c mono">一致率 ${pct}%</div></div>`;
+  candWrap.appendChild(el);
+  const p = poiLocal[poi];
+  return { el, t0, x: p.x + dx, z: p.z + dz, y: Math.max(0, elevation(p.x + dx, p.z + dz)) + 6, off: CAND_OFF[i] };
+}) : [];
+// 町中の「ちゃんぽん」の検索ヒット（演出用。新町のまわりの建物からいくつか選ぶ。実際の店の位置ではない）
+const HIT_N = 34;
+const hitEls = [];
+if (SHORT) {
+  const c = poiLocal.shinmachi, h = (n) => { const x = Math.sin(n * 91.7) * 43758.5; return x - Math.floor(x); };
+  const pool = buildings.filter((b) => b.c !== 3111 && b.p.length > 3).map((b) => { const [x, z] = centroid(b.p); return { x, z, d: Math.hypot(x - c.x, z - c.z) }; })
+    .filter((b) => b.d > 30 && b.d < 520);
+  for (let k = 0; k < HIT_N && pool.length; k++) {
+    const b = pool.splice(Math.floor(h(k + 1) * pool.length), 1)[0];
+    const el = document.createElement('div'); el.className = 'hit'; candWrap.appendChild(el);
+    hitEls.push({ el, x: b.x, z: b.z, y: Math.max(0, elevation(b.x, b.z)) + 3, t0: CANDS.hits[0] + k * 0.035 });
+  }
+  const lab = document.createElement('div'); lab.className = 'hitlab jp'; candWrap.appendChild(lab); hitEls.label = lab;
+}
+const toScreen = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return { sx: (v.x * 0.5 + 0.5) * W, sy: (-v.y * 0.5 + 0.5) * H, ok: v.z < 1 }; };
+function updateCands(t) {
+  if (!SHORT) return;
+  const out = 1 - Math.min(1, Math.max(0, (t - (CANDS.end - 0.3)) / 0.3));
+  for (const [i, c] of candEls.entries()) {
+    const q = t - c.t0, s = toScreen(c.x, c.y, c.z);
+    if (q < 0 || out <= 0 || !s.ok) { c.el.style.opacity = 0; continue; }
+    const flick = q < 0.12 ? (Math.floor(q * 50) % 2 ? 0.3 : 1) : 1;
+    const picked = t >= CANDS.pick, dim = picked && i !== 0 ? 0.28 : 1;
+    c.el.style.opacity = flick * out * dim;
+    c.el.classList.toggle('on', picked && i === 0);
+    const u = W / 760, [ox, oy] = c.off, m = 14 * u;
+    c.el.style.transform = `translate(${s.sx.toFixed(1)}px, ${s.sy.toFixed(1)}px)`;
+    const grow = Math.min(1, q / 0.25), ld = c.el.querySelector('.ld'), lb = c.el.querySelector('.lb');
+    // ラベルは画面からはみ出さないように左右・位置を寄せる（ラベルの位置は点からの相対）
+    const wpx = lb.offsetWidth * (i === 0 ? 1.27 : 1); // 選ばれたちゃんぽんは拡大する分も見込む
+    let left = ox < 0 ? s.sx + ox * u - wpx : s.sx + ox * u;
+    left = Math.min(W - m - wpx, Math.max(m, left));
+    const toRight = left + wpx / 2 > s.sx;              // ラベルが点の右側にあるか
+    c.el.classList.toggle('left', !toRight);
+    const ax = (toRight ? left : left + wpx) - s.sx, ay = oy * u;
+    ld.style.width = (Math.hypot(ax, ay) * grow).toFixed(1) + 'px';
+    ld.style.transform = `rotate(${Math.atan2(ay, ax)}rad)`;
+    lb.style.left = (left - s.sx) + 'px'; lb.style.right = 'auto';
+    lb.style.top = ay + 'px';
+    lb.style.opacity = Math.max(0, grow * 1.5 - 0.5);
+    c.el.style.zIndex = i === 0 ? 2 : 1;
+    lb.style.transform = 'translateY(-50%)' + (i === 0 && picked ? ` scale(${(1 + 0.25 * Math.min(1, (t - CANDS.pick) / 0.15)).toFixed(3)})` : '');
+  }
+  const [h0, h1] = CANDS.hits, hout = 1 - Math.min(1, Math.max(0, (t - (h1 - 0.4)) / 0.4));
+  let n = 0;
+  for (const hEl of hitEls) {
+    const q = t - hEl.t0, s = toScreen(hEl.x, hEl.y, hEl.z);
+    if (q < 0 || hout <= 0 || !s.ok) { hEl.el.style.opacity = 0; continue; }
+    n++;
+    const pop = q < 0.15 ? 2.2 - 1.2 * (q / 0.15) : 1 + 0.15 * Math.sin((t + hEl.t0 * 7) * 6);
+    hEl.el.style.opacity = hout * (q < 0.08 ? 1 : 0.85);
+    hEl.el.style.transform = `translate(${s.sx.toFixed(1)}px, ${s.sy.toFixed(1)}px) translate(-50%, -50%) scale(${pop.toFixed(3)})`;
+  }
+  const lab = hitEls.label;
+  if (lab) {
+    const s = toScreen(poiLocal.shinmachi.x, poiLocal.shinmachi.y + 40, poiLocal.shinmachi.z);
+    lab.style.opacity = t >= h0 && s.ok ? hout : 0;
+    lab.innerHTML = `<span class="mono">SEARCH HIT</span>　ちゃんぽん <b>${n}</b> 件`;
+    lab.style.transform = `translate(${s.sx.toFixed(1)}px, ${(s.sy - 60 * (W / 760)).toFixed(1)}px) translate(-50%, -100%)`;
+  }
 }
 // ショート版の冒頭：AI にプロンプトを打ち込む（この間は HUD を隠す）
 const hudEl = document.querySelector('.hud');
