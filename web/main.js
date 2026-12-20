@@ -422,7 +422,8 @@ const isCanopy = (b) => b.c === 3111 && !isArcade(b) && polyArea(b.p) > 800 && i
 let peopleMesh;
 const walkGroup = new THREE.Group(), walkers = [];
 // 通りを歩く人 [基準の位置 z, 中心線からの横ずれ, 向き(+1:奥へ / -1:手前へ), ポーズ, 番号, 速さ m/s]
-const WALKERS = [[527.5, -1.5, -1, 3, 21, 1.1], [535, -0.2, 1, 0, 22, 1.0], [544, -1.3, -1, 2, 23, 1.2], [552, 0.6, 1, 3, 24, 1.15], [559, -0.7, -1, 1, 25, 0.9], [566, 1.3, 1, 3, 26, 1.25], [571, -1.8, -1, 0, 27, 1.05]];
+const WALKERS = [[519.5, -2.5, 1, 3, 31, 0.8], [524, -1.0, -1, 0, 32, 0.7], [531, 0.9, 1, 2, 33, 1.0], [538, -1.9, -1, 3, 34, 0.9], // 手前を歩く人
+  [527.5, -1.5, -1, 3, 21, 1.1], [535, -0.2, 1, 0, 22, 1.0], [544, -1.3, -1, 2, 23, 1.2], [552, 0.6, 1, 3, 24, 1.15], [559, -0.7, -1, 1, 25, 0.9], [566, 1.3, 1, 3, 26, 1.25], [571, -1.8, -1, 0, 27, 1.05]];
 // アーケード（南北）の中心線の x を z から求める
 const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length - 1; i++) { const [x1, z1] = L[i], [x2, z2] = L[i + 1]; if ((z - z1) * (z - z2) <= 0) return x1 + ((x2 - x1) * (z - z1)) / (z2 - z1); } return L[0][0]; };
 // 普段は白い線の人型。サーモグラフィでは体温で明るく光る
@@ -620,10 +621,10 @@ const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length
 // ---------- アーケードの中の作り込み（店の間口・看板帯・吊り照明・旗・床の目地） ----------
 // 形だけ（文字なし）。すべて1つの面と1つの線にまとめて描く。サーモグラフィでは照明と開いた店の奥がほんのり温かい
 {
-  const { width: AW, height: AH, rise } = ARCADE;
-  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const { width: AW0, height: AH, rise } = ARCADE;
+  let AW = AW0, seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const FP = [], FT = [], LP = [], LC = [];
-  const near = buildings.filter((b) => b.c !== 3111 && b.p.some(([x, z]) => x > 0 && x < 330 && z > 400 && z < 600));
+  const near = buildings.filter((b) => b.c !== 3111 && b.p.some(([x, z]) => x > 0 && x < 330 && z > 320 && z < 600));
   const solidAt = (x, z) => near.some((b) => inPoly([x, z], b.p));
   // 向きのある箱：中心、接線方向 t、内向き n、半分の大きさ（t, 上, n）
   function obox(c, t, n, hw, hh, hd, temp, col = 0.75, edges = true) {
@@ -636,7 +637,10 @@ const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length
     if (edges) for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) { LP.push(...P[a], ...P[b]); LC.push(col, col); }
   }
   const seg = (a, b, col = 0.6) => { LP.push(...a, ...b); LC.push(col, col); };
-  for (const ln of ARCADE.lines) {
+  // アーケード2本（屋根の照明・旗・床の目地つき）と、手前の屋根付きの通り（店の間口だけ。幅 5.6m）
+  const LINES = [...ARCADE.lines.map((l) => [l, AW0, true]), [[[77.6, 330], [77.4, 352], [77.2, 395], [77.5, 412]], 5.6, false]];
+  for (const [ln, wid, roof] of LINES) {
+    AW = wid;
     // 中心線を 0.5m 間隔に
     const pts = [];
     for (let i = 0; i < ln.length - 1; i++) {
@@ -685,7 +689,7 @@ const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length
       }
     }
     // 天井の吊り照明（9m ごと）と吊り下げの旗（18m ごと、左右に2枚）、床の目地（3m ごと）
-    for (let i = 0; i < pts.length; i++) {
+    if (roof) for (let i = 0; i < pts.length; i++) {
       const f = frame(i), d = i / 2, top = f.g + AH + rise;
       if (i % 18 === 9) { const c = [f.x, f.g + AH - 0.4, f.z]; seg([f.x, top, f.z], [f.x, c[1] + 0.18, f.z], 0.35); obox(c, f.t, f.n, 0.22, 0.16, 0.22, 0.6, 0.85); }
       if (i % 36 === 0) for (const o of [-1.6, 1.6]) {
@@ -1042,7 +1046,7 @@ function renderAt(t) {
   peopleMesh.visible = th > 0.02; // 行列はサーモグラフィのときだけ
   walkGroup.visible = peopleMesh.visible;
   if (walkGroup.visible) for (const w of walkers) {
-    const d = w.v * (t - 22.9), z = w.z0 + w.dir * d, x = arcadeX(z) + w.dx;                 // 22.9秒ごろを基準に前後へ歩く
+    const d = w.v * (t - 25.3), z = w.z0 + w.dir * d, x = arcadeX(z) + w.dx;                 // サーモグラフィの真ん中（25.3秒）を基準に前後へ歩く
     const q = ((Math.floor(Math.abs(d) / 0.35) % 4) + 4) % 4;                                  // 0.35m 進むごとにコマを送る
     const step = Math.abs(Math.sin((Math.abs(d) / 0.35) * Math.PI * 0.5));
     w.frames.forEach((m, i) => {

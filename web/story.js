@@ -210,7 +210,7 @@ export const INTEL = [
 ];
 
 // サーモグラフィ表示に切り替える時間 [開始, 終了]（行列の人の熱、店から立ちのぼる湯気）
-export const THERMAL = [[20.1, 23.2]];
+export const THERMAL = [[20.1, 28.6]]; // ちゃんぽんの写真の前後もサーモグラフィのまま。警告（28.0）が出てからグレーに戻る
 export function thermalAt(t) {
   let v = 0;
   for (const [a, b] of THERMAL) if (t >= a - 0.05 && t <= b) {
