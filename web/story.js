@@ -136,9 +136,9 @@ export const RECONS = [
   [24.5, 1.2, 'london', 'london_dish', 'ちゃんぽん ＋ 焼き飯', 'MENU MATCH ／ SNS 投稿画像'],
 ];
 // いらだちで画面が乱れる瞬間
-export const IRRITATE = [28.05, 28.6, 30.3, 32.2];
+export const IRRITATE = [28.05, 28.6, 29.6, 32.2];
 // 「集中力低下」の警告エラー画面 [出る時刻, 消える時刻]（消える瞬間＝「してるし」で課長の連絡ごと払いのける）
-export const ALERT = [28.0, 30.3];
+export const ALERT = [28.0, 29.6];
 // 警告が課長に告げ口する：notify＝「課長に通知しました」が出る時刻、msg＝課長から連絡が届く時刻（声なし・文字だけ）
 // セリフ7番（PHASES の 28.9）は、連絡を読んでから言い返す
 export const BOSS = { notify: 28.3, msg: 28.55, name: '課長', text: 'ちゃんと仕事してる？' };
