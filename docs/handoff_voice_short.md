@@ -22,3 +22,14 @@
 1. `node scripts/make-short-voice.mjs` を実行（`data/voice/short/1.wav` と index.json が更新される）。
 2. `data/voice/extra/1.wav` と `data/voice/short/` をコミットしてブランチ `claude/adoring-thompson-mvgi2z` にプッシュ。
 3. 確認するなら：`node scripts/render.mjs --cut short --draft --w 540 --h 960 --from 2.5 --to 9.5 --out out/draft_cands.mp4`
+
+## 結果（対応済み）
+- `data/voice/extra/1.wav`（2.30秒）を作り、`make-short-voice.mjs` で `data/voice/short/` を更新した。
+- 作り方：`scripts/make-voice-gemini.mjs` に `--extra` を追加。本編の2番を続けて1回で読ませ、最初の部分だけ切り出す。
+  ```sh
+  NODE_USE_ENV_PROXY=1 node scripts/make-voice-gemini.mjs --extra 'ちゃんぽん？　へー、そうなんだ。' --tags '' --out data/voice/extra/1.wav --min 1.6 --max 2.3
+  ```
+- 「へー」を伸ばして言うため、本編と同じ後処理では毎回 2.5〜3.4秒になった（感情タグ `[curious]` `[quick]` などを付けても短くならず、タグなしが一番短い）。
+  そのため、この1本だけ、長すぎるときは間を0.12秒に詰め、速さを最大1.15倍まで上げる（本編は 0.3秒・1.08倍）。採用した版は1.15倍。
+- 2.30秒は上限ちょうどだが、最後の0.12秒は後処理で足した無音なので、声は 6.48秒で終わり2番（6.75秒〜）とは重ならない。2番の開始は 6.70→6.75秒にずれるだけ。
+- 声の高さ 158Hz（本編2番 149Hz）、明るさもほぼ同じで、トーンはそろっている。

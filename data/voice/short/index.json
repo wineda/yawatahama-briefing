@@ -1,6 +1,9 @@
 {
  "speaker": "Gemini TTS（Fenrir, gemini-3.8-flash-tts）",
  "lines": {
+  "1": {
+   "dur": 2.297
+  },
   "2": {
    "dur": 2.45
   },

@@ -11,6 +11,7 @@
 //     node scripts/make-voice-gemini.mjs                     … 8本を作り data/voice/raw/ と data/voice/ に保存
 //     node scripts/make-voice-gemini.mjs --takes 3           … 同じ設定で3回作り out/voice_takes/take1〜3/ へ（聞き比べ用）
 //     node scripts/make-voice-gemini.mjs --only 3,6          … 指定のセリフだけ作り直して data/voice/ に入れる（ほかはそのまま）
+//     node scripts/make-voice-gemini.mjs --extra 'セリフ' --tags '[a],[b]' --out data/voice/extra/1.wav … 台本にないセリフを1本だけ作る
 //     node scripts/make-voice-gemini.mjs --process           … API を呼ばず、data/voice/raw/ から後処理だけやり直す
 //     node scripts/make-voice-gemini.mjs --sample            … 声の聞き比べ（セリフ7番を声ごとに out/voice_gemini/ へ）
 //   オプション：--model <名前>（既定 gemini-3.8-flash-tts）、--voice <声>（既定 Fenrir）
@@ -219,9 +220,10 @@ async function split(full, outFiles, only) {
 
 // 後処理：前後の無音を削る → 0.3秒を超える間を0.3秒に詰める → 8%速く → 同じ音量（LUFS）にそろえる
 const TARGET_LUFS = -18;
-function polish(src, dst) {
+// gap：残す間の長さ（秒）、tempo：速さ。本編はすべて既定値（ショート版の1本だけ、長さに収めるため詰めることがある）
+function polish(src, dst, { gap = 0.3, tempo = 1.08 } = {}) {
   const shape = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse,' +
-    'silenceremove=stop_periods=-1:stop_duration=0.3:stop_threshold=-45dB:stop_silence=0.3,atempo=1.08';
+    `silenceremove=stop_periods=-1:stop_duration=${gap}:stop_threshold=-45dB:stop_silence=${gap},atempo=${tempo}`;
   const m = /"input_i" : "(-?[\d.]+)"/.exec(stderrOf(['-i', src, '-af', `${shape},loudnorm=print_format=json`]));
   const gain = m ? TARGET_LUFS - +m[1] : 0;
   ff(['-i', src, '-af', `${shape},volume=${gain.toFixed(2)}dB,alimiter=limit=0.89,adelay=50,apad=pad_dur=0.12`,
@@ -275,6 +277,52 @@ if (has('--prompt')) {
 } else if (has('--process')) {
   console.log('data/voice/raw/ から後処理');
   await finish('data/voice', 'data/voice/raw');
+} else if (has('--extra')) {
+  // 台本にないセリフを1本だけ作る（ショート版用。docs/handoff_voice_short.md）
+  //   --extra 'ちゃんぽん？　へー、そうなんだ。' --tags '[curious],[mildly impressed]' --out data/voice/extra/1.wav --min 1.6 --max 2.2
+  // トーンを本編とそろえるため、本編のセリフ（--with、既定2番）を続けて1回で読ませ、最初の部分だけ切り出す。
+  const text = arg('--extra'), tags = (arg('--tags', '') || '').split(',').filter(Boolean);
+  const out = arg('--out', 'data/voice/extra/1.wav'), min = +arg('--min', 0), max = +arg('--max', 99), tries = +arg('--tries', 5);
+  const withLine = LINES.find((l) => l.no === +arg('--with', 2));
+  const sents = text.match(/[^。？！]+[。？！]?/g).map((x) => x.trim()).filter(Boolean);
+  const first = tags.length === sents.length ? sents.map((x, i) => `${tags[i]} ${x}`).join(' ') : text;
+  const script = `${VOICE_TAG}\n${speakable(first)}\n${GAP}\n${acted(withLine)}`;
+  console.log(script);
+  const dir = 'out/voice_takes/extra';
+  await fs.mkdir(dir, { recursive: true });
+  await fs.mkdir(out.replace(/\/[^/]+$/, ''), { recursive: true });
+  const want = kana(text);
+  let done = false;
+  for (let i = 1; i <= tries && !done; i++) {
+    const full = `${dir}/full${i}.wav`;
+    await tts(script, VOICE, full);
+    const total = dur(full);
+    // 2つに切る：文字数の比から見積もった位置に近く、長い無音
+    const est = total * want.length / (want.length + kana(withLine.text).length);
+    const cand = silences(full, -40, 0.2).filter((x) => x.s > 0.3 && x.e < total - 0.3)
+      .map((x) => ({ t: (x.s + x.e) / 2, score: (x.e - x.s) - 2 * Math.abs((x.s + x.e) / 2 - est) / total }))
+      .sort((a, b) => b.score - a.score);
+    if (!cand.length) { console.log(`  ${i}回目：切れ目なし`); continue; }
+    const raw = `${dir}/raw${i}.wav`;
+    ff(['-i', full, '-to', cand[0].t.toFixed(3), '-c', 'copy', raw]);
+    const heard = kana(await hearKana(raw));
+    const ratio = heard.length / want.length, sim = similarity(heard, want);
+    let d = polish(raw, `${dir}/take${i}.wav`), note = '';
+    // 長すぎるときは、間を0.12秒に詰め、それでも長ければ速さを最大1.15倍まで上げる（本編は1.08倍）
+    if (d > max) {
+      d = polish(raw, `${dir}/take${i}.wav`, { gap: 0.12 });
+      note = '（間を詰めた）';
+      for (let tempo = 1.1; d > max && tempo <= 1.151; tempo += 0.025) {
+        d = polish(raw, `${dir}/take${i}.wav`, { gap: 0.12, tempo: +tempo.toFixed(3) });
+        note = `（間を詰め、速さ ${tempo.toFixed(3)} 倍）`;
+      }
+    }
+    const ok = ratio > 0.75 && ratio < 1.2 && sim > 0.55 && d >= min && d <= max;
+    console.log(`  ${i}回目：${d.toFixed(2)}秒${note}  長さ比 ${ratio.toFixed(2)} 一致度 ${sim.toFixed(2)}「${heard}」${ok ? ' 合格' : ''}`);
+    if (ok) { await fs.copyFile(`${dir}/take${i}.wav`, out); done = true; }
+  }
+  if (!done) { console.error('条件に合う音声を作れませんでした。もう一度実行してください'); process.exit(1); }
+  console.log('保存：' + out);
 } else if (has('--only')) {
   // 指定したセリフだけ作り直す（例 --only 3,6）。トーンをそろえるため台本全体を読ませ、指定のセリフだけ使う。
   // 指定のセリフが正しく切れるまで最大 --tries 回（既定4）生成し直す。ほかのセリフと raw/full.wav はそのまま。
