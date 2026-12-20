@@ -252,8 +252,8 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
       // お店の建物：捕捉中はオレンジに脈打つ／主要な建物：少し明るく
       float spot = abs(vTag - 1.0) < 0.5 ? uSpot.x : abs(vTag - 2.0) < 0.5 ? uSpot.y : abs(vTag - 3.0) < 0.5 ? uSpot.z : 0.0;
       float pulse = spot * (0.8 + 0.2 * sin(uTime * 14.0));
-      col = mix(col, vec3(1.0, 0.45, 0.08) * ${fill ? '1.0' : '2.2'}, min(1.0, spot * 1.5));
-      a = mix(a, ${fill ? '0.045' : '1.0'}, pulse);
+      col = mix(col, vec3(1.0, 0.45, 0.08) * ${fill ? '1.0' : '1.1'}, min(1.0, spot * 1.5));
+      a = mix(a, ${fill ? '0.016' : '0.75'}, pulse);
       col *= vTag > 9.0 ? 1.4 : 1.0;
       float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0));
       gl_FragColor = vec4(mix(col * a${fill ? '' : ' * (1.0 - 0.8 * uReal)'}, vec3(0.004, 0.004, 0.005), fog), 1.0);
