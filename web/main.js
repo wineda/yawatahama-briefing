@@ -1002,12 +1002,11 @@ function updateHud(t) {
 // ---------- 1コマ描画 ----------
 function renderAt(t) {
   t = Math.max(0, Math.min(DURATION, t));
-  // 赤外線カメラの時間：9コマ/秒でカクつき、校正中（NUC）は映像が止まる。HUD は本当の時間 t で動く
+  // 赤外線カメラの校正中（NUC）だけ映像が止まる。HUD は本当の時間 t で動く
   const thRaw = thermalAt(t);
   let ts = t, nucA = 0, nucQ = -1;
   if (thRaw > 0.5) {
-    ts = Math.floor(t * 9) / 9;
-    for (const n of NUC) if (t >= n && t < n + 0.36) { ts = Math.floor(n * 9) / 9; nucQ = t - n; nucA = 1; }
+    for (const n of NUC) if (t >= n && t < n + 0.36) { ts = n; nucQ = t - n; nucA = 1; }
   }
   const cam = cameraAt(ts);
   const ground = Math.max(0, elevation(cam.pos.x, cam.pos.z));
