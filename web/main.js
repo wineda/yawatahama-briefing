@@ -201,12 +201,14 @@ for (const p of Object.values(poiLocal)) if (p.spot) for (const b of buildingAt(
 const segDist = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
 const nearArcade = ([x, z]) => ARCADE.lines.some((ln) => ln.some((a, i) => i > 0 && segDist(x, z, ln[i - 1], a) < 8));
 const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearArcade).length > b.p.length * 0.5;
+// 市役所側から新町へ南北に延びる通りの屋根（低い無壁舎）。箱だと中に入ったとき灰色の板に見えるので、骨組みの線で描く
+const isCanopy = (b) => b.c === 3111 && !isArcade(b) && polyArea(b.p) > 800 && inPoly([78.5, 300], b.p);
 {
   let triCount = 0, segCount = 0;
   const prepared = [];
   for (const b of buildings) {
     const pts = b.p;
-    if (pts.length < 3 || isArcade(b)) continue;
+    if (pts.length < 3 || isArcade(b) || isCanopy(b)) continue;
     const v2 = pts.map(([x, z]) => new THREE.Vector2(x, z));
     let tris;
     try { tris = THREE.ShapeUtils.triangulateShape(v2, []); } catch { continue; }
@@ -314,6 +316,33 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
         for (let j = 0; j < NJ; j++) lineP.push(...cur[j].slice(0, 3), ...cur[j + 1].slice(0, 3));
         for (const j of [0, NJ]) lineP.push(cur[j][0], cur[j][3], cur[j][2], ...cur[j].slice(0, 3));
       }
+      prev = cur;
+    }
+  }
+  // 低い屋根（isCanopy）：z ごとに屋根の両端を求め、1m 間隔の断面でつなぐ。4m ごとに横の骨、8m ごとに柱
+  for (const b of buildings.filter(isCanopy)) {
+    const zs = b.p.map((q) => q[1]), z0 = Math.ceil(Math.min(...zs)), z1 = Math.floor(Math.max(...zs));
+    let prev = null;
+    for (let z = z0 + 0.5; z <= z1; z += 1) {
+      const xs = [];
+      for (let i = 0, j = b.p.length - 1; i < b.p.length; j = i++) {
+        const [xi, zi] = b.p[i], [xj, zj] = b.p[j];
+        if ((zi > z) !== (zj > z)) xs.push(xi + ((xj - xi) * (z - zi)) / (zj - zi));
+      }
+      if (xs.length < 2) { prev = null; continue; }
+      xs.sort((p, q) => p - q);
+      // 中心線に一番近い区間（通りの部分）を使う。横に張り出した部分は無視
+      let best = [xs[0], xs[1]];
+      for (let k = 0; k + 1 < xs.length; k += 2) if (Math.abs((xs[k] + xs[k + 1]) / 2 - 78.5) < Math.abs((best[0] + best[1]) / 2 - 78.5)) best = [xs[k], xs[k + 1]];
+      const [xl, xr] = best, xm = (xl + xr) / 2, g = Math.max(0, elevation(xm, z)), y = g + b.h, yc = y + 0.35;
+      const cur = [[xl, y, z], [xm, yc, z], [xr, y, z], g];
+      if (prev && Math.abs(prev[0][0] - xl) < 1.2 && Math.abs(prev[2][0] - xr) < 1.2) { // 幅が急に変わる所はつながない
+        for (let j = 0; j < 2; j++) fillP.push(...prev[j], ...cur[j], ...prev[j + 1], ...prev[j + 1], ...cur[j], ...cur[j + 1]);
+        for (const j of [0, 2]) lineP.push(...prev[j], ...cur[j]);
+      }
+      const iz = Math.round(z - 0.5);
+      if (iz % 4 === 0) lineP.push(...cur[0], ...cur[1], ...cur[1], ...cur[2]);
+      if (iz % 8 === 0) for (const j of [0, 2]) lineP.push(cur[j][0], cur[3], cur[j][2], ...cur[j]);
       prev = cur;
     }
   }
@@ -700,7 +729,7 @@ const arcadeX = (z) => { const L = ARCADE.lines[1]; for (let i = 0; i < L.length
         p.x += sin(uTime * 1.3 + aR * 20.0 + life * 4.0) * life * 1.2 - life * 1.5; // 風で少し通りへ流れる
         vA = sin(3.14159 * life) * (1.0 - life * 0.5);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = (2.2 + 5.0 * life) * 260.0 / -mv.z;
+        gl_PointSize = (2.2 + 5.0 * life) * ${(260 * Math.min(W, H) / 720).toFixed(2)} / -mv.z; // 画面の大きさに合わせる
         vK = mix(0.45, 1.0, clamp((-mv.z - 8.0) / 40.0, 0.0, 1.0)); // 近くでは粒が大きく重なるので暗めに
         gl_Position = projectionMatrix * mv;
       }`,
