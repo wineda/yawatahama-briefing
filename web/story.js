@@ -9,7 +9,7 @@ export const PHASES = [
   { t: 0, no: 0, code: 'INIT', title: '', body: '', line: '' },
   { t: 3.5, no: 1, code: 'APPROACH', title: '宇和海より八幡浜湾へ進入', body: '西方海上から港湾区域へ接近。地形：国土地理院 5mメッシュ標高', line: '……お腹すいた。八幡浜の情報、全部出して。' },
   { t: 7.5, no: 2, code: 'PORT', title: '八幡浜港・道の駅 八幡浜みなっと', body: '港町。市内には八幡浜ちゃんぽんの店が多い', line: '港町ね。ちゃんぽんの店だらけじゃん。' },
-  { t: 11.6, no: 3, code: 'CITY', title: '市街地 新町へ降下', body: '中心市街地を走査。解析範囲内の建物 {B} 棟', line: '狙いは一軒。新町の老舗、ロンドン。', say: 'ねらいはいっけん。しんまちのしにせ、ロンドン。' },
+  { t: 11.6, no: 3, code: 'CITY', title: '市役所を目標に降下', body: '市役所から南へ、新町アーケードへ進入。解析範囲内の建物 {B} 棟', line: '狙いは一軒。新町の老舗、ロンドン。', say: 'ねらいはいっけん。しんまちのしにせ、ロンドン。' },
   { t: 14.6, no: 4, code: 'GROUND', title: '地上走査 ― 新町アーケードへ', body: '高度 5m。商店街のアーケードを進む', line: 'アーケードに入るよ。……いい匂いしそう。' },
   { t: 19.2, no: 5, code: 'TARGET', title: '目標照合 ― お食事処 ロンドン', body: '新町の老舗。SNS 投稿画像と照合', line: 'お食事処ロンドン。……うわ、行列できてるし。', say: 'おしょくじどころ、ロンドン。うわ、ぎょうれつできてるし。' },
   { t: 23.6, no: 6, code: 'MENU', title: 'メニュー解析', body: 'ちゃんぽん＋焼き飯　野菜たっぷり・透き通ったスープ', line: '野菜たっぷりのちゃんぽんに、焼き飯つき。……ずるくない？', say: 'やさいたっぷりのちゃんぽんに、やきめしつき。ずるくない？' },
@@ -23,54 +23,41 @@ const ramp = (t, a, b) => smooth((t - a) / (b - a));
 const window_ = (t, a, b, fade = 0.4) => Math.min(ramp(t, a, a + fade), 1 - ramp(t, b - fade, b));
 
 // ---------- 地上ルート ----------
-// 建物データから計測した通りの中心線（南の川 → 南北の通り → 東西アーケードを東へ → 南北アーケードを北へ）
+// 市役所の南の交差点から、まっすぐ南へ延びる通り（建物データから計測）→ 南北アーケードに入り、ロンドンの店先へ
 export const ROUTE = [
-  [-31, 640], [-31, 600], [-29, 584], [-22, 575], [-10, 573.6],
-  [80, 573.4], [86, 571], [88.8, 562], [88.5, 552],
+  [-5, 55], [40, 55], [77.5, 60], [78, 200], [78.4, 330], [78.6, 426], [79.5, 455], [82, 475], [83.5, 490], [85.2, 510.5],
 ];
-// ロンドン（新町1丁目、南北アーケードの東側）の店先
+export const GROUND_T0 = 14.6;   // 通りの上を低く飛び始める時刻
+export const GROUND_T1 = 19.2;   // 店先で止まる時刻
+const EYE = 3.4;                 // 店先での目の高さ（地面 約1.7m ＋ 1.7m。提供写真と同じ目線）
+// ロンドン（新町1丁目、南北アーケードの東側）。店先と行列は、北から南を向いて左手（東側）に見える
 const LONDON = [102, 518];
-const ROUTE_Y = 7.5;        // カメラの高さ（地面は約2〜3m → 地上約5m）
-const GROUND_T0 = 15.0;     // ルートに入る時刻
-const GROUND_SPEED = 46;    // m/秒
-const LOOK_AHEAD = 32;      // 何m先を見るか
-const routeLen = [0];
-for (let i = 1; i < ROUTE.length; i++) routeLen.push(routeLen[i - 1] + Math.hypot(ROUTE[i][0] - ROUTE[i - 1][0], ROUTE[i][1] - ROUTE[i - 1][1]));
-const ROUTE_TOTAL = routeLen[routeLen.length - 1];
-export const GROUND_T1 = GROUND_T0 + ROUTE_TOTAL / GROUND_SPEED; // ルートの終わり（約24.6秒）
-function routeAt(s) {
-  s = Math.max(0, s);
-  for (let i = 1; i < ROUTE.length; i++) if (s <= routeLen[i]) {
-    const f = (s - routeLen[i - 1]) / (routeLen[i] - routeLen[i - 1]);
-    return [ROUTE[i - 1][0] + (ROUTE[i][0] - ROUTE[i - 1][0]) * f, ROUTE[i - 1][1] + (ROUTE[i][1] - ROUTE[i - 1][1]) * f];
-  }
-  const a = ROUTE[ROUTE.length - 2], b = ROUTE[ROUTE.length - 1], over = s - ROUTE_TOTAL, L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  return [b[0] + ((b[0] - a[0]) / L) * over, b[1] + ((b[1] - a[1]) / L) * over];
-}
+const SHOP_VIEW = [89.6, EYE - 0.4, 548]; // 店先で見る方向（アーケードの奥、行列の先）
 
-// カメラのキーフレーム [時刻, 位置(x,y,z), 注視点(x,y,z), 画角]。地上部分はルートから自動で作る
+// カメラのキーフレーム [時刻, 位置(x,y,z), 注視点(x,y,z), 画角]
 const KEYS = [
   [0,    [-2800, 650, 1400], [-600, 0, 300], 42],
   [3.5,  [-2500, 500, 1250], [-900, 0, 500], 42],
   [7.5,  [-1900, 260, 1050], [-900, 10, 700], 40],
   [10,   [-1150, 170, 900],  [-474, 10, 513], 38],
-  [12.6, [-260, 110, 1000],  [-32, 5, 520], 44],
-  [14.0, [-40, 24, 745],     [-31, 7, 450], 56],
+  [11.6, [-420, 170, 420],   [0, 10, 0], 40],          // 市役所を目指す
+  [12.7, [-120, 80, 120],    [0, 14, 0], 44],          // 市役所に向かって降下
+  [13.5, [5, 46, 40],        [60, 10, 110], 50],       // 市役所の南側をかすめて南へ向きを変える
+  [14.1, [55, 32, 56],       [78, 8, 220], 54],
+  [GROUND_T0, [77.5, 24, 120], [78, 8, 330], 56],      // 南へ延びる通りの上
+  [15.4, [78, 16, 280],      [79, 6, 470], 58],
+  [16.0, [78.4, 9.5, 385],   [80, 5, 500], 60],        // アーケードの入口へ降りる
+  [16.5, [78.7, 6.5, 432],   [82, 4.5, 520], 62],      // アーケードの中
+  [17.4, [81.2, 5.2, 472],   [86, 4, 545], 62],
+  [18.3, [84.0, 4.0, 501],   [89, 3.2, 548], 60],      // 速度を落として店先へ
+  [GROUND_T1, [85.2, EYE, 510.5], SHOP_VIEW, 58],     // 店先で止まる（提供写真と同じ向き：行列が左手前から奥へ）
+  [23.0, [85.4, EYE, 512.5], SHOP_VIEW, 56],
+  [27.6, [85.7, EYE, 515], SHOP_VIEW, 50],             // ゆっくり寄る
+  [29.6, [70, 48, 566], [LONDON[0], 3, LONDON[1]], 56], // いらついて上昇
+  [31.8, [10, 150, 680],     [LONDON[0], 0, LONDON[1]], 48],
+  [33.8, [-170, 360, 880],   [LONDON[0], 0, LONDON[1]], 44],
+  [37,   [-330, 640, 1130],  [LONDON[0], 0, LONDON[1]], 44],
 ];
-for (let t = GROUND_T0; t <= GROUND_T1 + 1e-6; t += 0.25) {
-  const s = (t - GROUND_T0) * GROUND_SPEED, p = routeAt(s), q = routeAt(s + LOOK_AHEAD);
-  KEYS.push([t, [p[0], ROUTE_Y, p[1]], [q[0], ROUTE_Y - 0.5, q[1]], 64]);
-}
-const [LX, LZ] = LONDON;
-KEYS.push(
-  [GROUND_T1 + 0.8, [87.5, 7.2, 546], [LX - 3, 6.0, LZ + 3], 58],   // 店先へ向きを変えて止まる
-  [23.0, [86.5, 7.0, 541], [LX - 2, 6.5, LZ + 1], 54],
-  [27.6, [86, 6.8, 536], [LX - 1, 7.0, LZ], 46],                     // ゆっくり寄る
-  [29.6, [70, 48, 566], [LX, 3, LZ], 56],                            // いらついて上昇
-  [31.8, [10, 150, 680], [LX, 0, LZ], 48],
-  [33.8, [-170, 360, 880], [LX, 0, LZ], 44],
-  [37,   [-330, 640, 1130], [LX, 0, LZ], 44],
-);
 const posCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[1])), false, 'centripetal');
 const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[2])), false, 'centripetal');
 
@@ -104,7 +91,7 @@ export const photoAt = (t) => 0.3 + 0.25 * ramp(t, 6, 9) + 0.3 * window_(t, 11, 
 // 強調する範囲
 const FOCUS = [
   { a: 7.8, b: 11.6, poi: 'minatto', r: 380 },
-  { a: 11.6, b: 14.8, poi: 'shinmachi', r: 220 },
+  { a: 11.6, b: 14.2, poi: 'cityhall', r: 90 },
   { a: 29.0, b: 37, poi: 'london', r: 45 },
 ];
 export function focusAt(t, P) {
@@ -116,7 +103,7 @@ export function focusAt(t, P) {
 }
 
 // 走査リング（地点から広がる）[開始時刻, 地点, 広がる速さ m/s]
-export const SCANS = [[3.6, 'cityhall', 420], [7.6, 'minatto', 420], [11.7, 'shinmachi', 420], [29.3, 'london', 260]];
+export const SCANS = [[3.6, 'cityhall', 420], [7.6, 'minatto', 420], [11.7, 'cityhall', 300], [29.3, 'london', 260]];
 export function scanAt(t, P) {
   for (const [t0, k, speed] of SCANS) if (t >= t0 && t < t0 + 3) {
     const lt = t - t0, p = k === 'street' ? { x: -31, z: 560 } : P[k];
@@ -127,7 +114,7 @@ export function scanAt(t, P) {
 
 // 地点マーカーの表示期間
 export const MARKERS = {
-  minatto: [8.5, 11.8], shinmachi: [12.0, 14.4], cityhall: [12.6, 14.4],
+  minatto: [8.5, 11.6], cityhall: [11.7, 14.0], shinmachi: [14.4, 16.4],
   london: [19.3, 37],
 };
 export function markersAt(t) {
@@ -225,4 +212,4 @@ export function thermalAt(t) {
 export const QUEUE = [
   [89.7, 521.6], [89.5, 523.2], [89.8, 524.9], [90.3, 526.8], [90.6, 528.6], [90.4, 530.4], [90.8, 532.1], [90.6, 533.9],
 ];
-export const STEAM = [90.8, 520.4];
+export const STEAM = [88.6, 519.6]; // 店の入口（アーケード側）

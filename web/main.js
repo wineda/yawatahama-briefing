@@ -317,7 +317,7 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
   const mk = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3)); return g; };
   const vsA = /* glsl */`varying float vDepth; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
   const fsA = (a) => /* glsl */`varying float vDepth; uniform float uFog; uniform float uReal; uniform float uThermal;
-    void main() { float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0)); gl_FragColor = vec4(vec3(0.85, 0.88, 0.92) * ${a} * (1.0 - uReal) * (1.0 - 0.6 * uThermal) * (1.0 - fog), 1.0); }`;
+    void main() { float fog = 1.0 - exp(-pow(uFog * vDepth, 2.0)); gl_FragColor = vec4(vec3(0.85, 0.88, 0.92) * ${a} * (1.0 - uReal) * (1.0 - 0.15 * uThermal) * (1.0 - fog), 1.0); }`;
   const opts = { uniforms: shared, vertexShader: vsA, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
   scene.add(new THREE.Mesh(mk(fillP), new THREE.ShaderMaterial({ ...opts, fragmentShader: fsA('0.035'), side: THREE.DoubleSide })));
   scene.add(new THREE.LineSegments(mk(lineP), new THREE.ShaderMaterial({ ...opts, fragmentShader: fsA('0.55') })));
@@ -427,10 +427,10 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
   geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
   geo.setAttribute('aR', new THREE.BufferAttribute(R, 1));
   const g0 = Math.max(0, elevation(STEAM[0], STEAM[1]));
-  scene.add(new THREE.Points(geo, new THREE.ShaderMaterial({
+  const steam = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: { ...shared, uBase: { value: new THREE.Vector3(STEAM[0], g0 + 1.6, STEAM[1]) } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */`attribute float aR; uniform float uTime; uniform vec3 uBase; varying float vA;
+    vertexShader: /* glsl */`attribute float aR; uniform float uTime; uniform vec3 uBase; varying float vA; varying float vK;
       void main() {
         float life = fract(aR * 7.31 + uTime * (0.22 + 0.12 * aR));       // 0→1 で上へ
         vec3 p = uBase + vec3(position.x * (0.6 + life * 1.8), life * 9.0, position.z * (0.6 + life * 1.8));
@@ -438,11 +438,14 @@ const isArcade = (b) => b.c === 3111 && polyArea(b.p) > 800 && b.p.filter(nearAr
         vA = sin(3.14159 * life) * (1.0 - life * 0.5);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = (2.2 + 5.0 * life) * 260.0 / -mv.z;
+        vK = mix(0.45, 1.0, clamp((-mv.z - 8.0) / 40.0, 0.0, 1.0)); // 近くでは粒が大きく重なるので暗めに
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: /* glsl */`varying float vA; uniform float uThermal;
-      void main() { float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vec3(0.075 * a * uThermal), 1.0); }`,
-  })));
+    fragmentShader: /* glsl */`varying float vA; varying float vK; uniform float uThermal;
+      void main() { float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA; gl_FragColor = vec4(vec3(0.075 * vK * a * uThermal), 1.0); }`,
+  }));
+  steam.frustumCulled = false; // 位置はシェーダーで動かすので、視野外判定で消えないようにする
+  scene.add(steam);
 }
 
 // ---------- ポストエフェクト ----------
@@ -696,7 +699,7 @@ function renderAt(t) {
   t = Math.max(0, Math.min(DURATION, t));
   const cam = cameraAt(t);
   const ground = Math.max(0, elevation(cam.pos.x, cam.pos.z));
-  cam.pos.y = Math.max(cam.pos.y, ground + 3);
+  cam.pos.y = Math.max(cam.pos.y, ground + 1.5);
   camera.near = Math.min(5, Math.max(0.3, (cam.pos.y - ground) / 25));
   camera.position.copy(cam.pos);
   camera.lookAt(cam.target);
@@ -752,7 +755,7 @@ function renderAt(t) {
 // サーモグラフィ中の表示：温度の目盛り、人の体温、湯気
 const tLabels = document.getElementById('tlabels');
 const tNodes = [...[2, 4, 6].map((k) => [...QUEUE[k], k]).map(([x, z, k]) => ({ x, z, y: Math.max(0, elevation(x, z)) + 1.9, text: `${(36.1 + ((k * 7) % 9) / 10).toFixed(1)}°C` })),
-  { x: STEAM[0], z: STEAM[1], y: Math.max(0, elevation(STEAM[0], STEAM[1])) + 6.5, text: 'HEAT PLUME // 店内から放熱', hot: true }].map((n) => {
+  { x: STEAM[0], z: STEAM[1], y: Math.max(0, elevation(STEAM[0], STEAM[1])) + 3.6, text: 'HEAT PLUME // 店内から放熱', hot: true }].map((n) => {
   const el = document.createElement('div'); el.className = 'tl' + (n.hot ? ' hot' : ''); el.textContent = n.text; tLabels.appendChild(el); return { ...n, el };
 });
 function updateThermalHud(t, th) {
