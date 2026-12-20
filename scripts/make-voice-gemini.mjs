@@ -5,7 +5,7 @@
 //     node scripts/make-voice-gemini.mjs --list                 … 使える TTS モデルを表示
 //     node scripts/make-voice-gemini.mjs --sample               … 声の聞き比べ（セリフ7番を声ごとに out/voice_gemini/ へ）
 //     node scripts/make-voice-gemini.mjs --voice Puck           … 8本を作って data/voice/ に保存
-//   オプション：--model <名前>（省略時は gemini-2.5-flash-preview-tts）、--only 5,7（指定した番号だけ作る）
+//   オプション：--model <名前>（省略時は gemini-2.5-flash-preview-tts）、--out <フォルダ>（保存先。省略時は data/voice）、--only 5,7（指定した番号だけ作る）
 // 演技の指示は下の STYLE と ACT（docs/voice_spec.md と同じ内容）。
 import fs from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -31,6 +31,22 @@ const ACT = {
   7: '一番の見せ場。「はあ？」は強く、自分にキレる。「なんでこれ調べてんの」は早口でイライラ。最後の「お腹へった」は急に情けなく力が抜ける。',
   8: '「もういい、終わり」は投げやりに。少し間を置いて「ロンドン行く」は、ちょっと嬉しそうに決める。',
 };
+// 3.8 系の TTS は、日本語でも英語でも、文で書いた指示は読み上げてしまう。
+// 角かっこの短い英語タグ（[sighs] など）なら読まずに演技に使うので、セリフにタグを挟んだ版を使う。
+// ※ セリフ本文は web/timeline.js と同じにしておくこと（変えたらここも直す）
+const TAGGED = {
+  1: '[sighs, tired] …お腹すいた。[lazy, bossy] 八幡浜の情報、全部出して。',
+  2: '[bored] 港町ね。[sarcastic, slight laugh] ちゃんぽんの店だらけじゃん。',
+  3: '[focused, smug] 狙いは一軒。新町の老舗、[short pause] ロンドン。',
+  4: '[flat] アーケードに入るよ。[softly, longing] …いい匂いしそう。',
+  5: '[flat] お食事処ロンドン。[surprised] …うわ、[exasperated] 行列できてるし。',
+  6: '[dreamy] 野菜たっぷりのちゃんぽんに、焼き飯つき。[sulky] …ずるくない？',
+  7: '[annoyed, sharp] …はあ？ [fast, irritated] なんでこれ調べてんの。[deflated, pathetic] お腹へった。',
+  8: '[dismissive] もういい、終わり。[pause] [slightly happy] ロンドン行く。',
+};
+// 読み間違えやすい地名は、TTS に渡す前にひらがなへ置き換える
+const READING = { '港町': 'みなとまち', '新町': 'しんまち' };
+const yomi = (t) => Object.entries(READING).reduce((x, [k, v]) => x.split(k).join(v), t);
 // 聞き比べ用の声（Gemini の既定の声から、中性的・若め・勢いのあるもの）
 const SAMPLE_VOICES = ['Puck', 'Fenrir', 'Leda', 'Zephyr', 'Kore', 'Orus'];
 
@@ -53,9 +69,11 @@ async function ttsModels() {
 async function speak(model, voice, no) {
   const p = PHASES.find((q) => q.no === no);
   const line = p.line.replace(/……/g, '…');
-  const prompt = `次のセリフを、日本語で演じて読み上げてください。\n声と人物：${STYLE}\nこのセリフの演技：${ACT[no]}\nセリフ：「${line}」`;
+  const prompt = /3\.8/.test(model)
+    ? (TAGGED[no] || `[sarcastic, bored] ${line}`)
+    : `次のセリフを、日本語で演じて読み上げてください。\n声と人物：${STYLE}\nこのセリフの演技：${ACT[no]}\nセリフ：「${line}」`;
   const d = await api(`models/${model}:generateContent`, {
-    contents: [{ parts: [{ text: prompt }] }],
+    contents: [{ parts: [{ text: yomi(prompt) }] }],
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
   });
   const part = d.candidates?.[0]?.content?.parts?.find((x) => x.inlineData);
@@ -95,12 +113,14 @@ if (has('--sample')) {
 
 const voice = arg('--voice', 'Puck');
 const only = arg('--only', '') ? arg('--only').split(',').map(Number) : null;
-const idxFile = 'data/voice/index.json';
+const outDir = arg('--out', 'data/voice');
+await fs.mkdir(outDir, { recursive: true });
+const idxFile = `${outDir}/index.json`;
 const old = JSON.parse(await fs.readFile(idxFile, 'utf8').catch(() => '{"lines":{}}'));
 const lines = only ? old.lines : {};
 for (const p of PHASES) {
   if (!p.line || (only && !only.includes(p.no))) continue;
-  const dur = await save(await speak(model, voice, p.no), `data/voice/${p.no}.wav`);
+  const dur = await save(await speak(model, voice, p.no), `${outDir}/${p.no}.wav`);
   lines[p.no] = { dur: +dur.toFixed(3) };
   console.log(`${p.no}  ${dur.toFixed(2)}秒  ${p.line}`);
 }
