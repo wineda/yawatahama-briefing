@@ -1,6 +1,7 @@
 // 演出の台本（物語の時間で書く）。実際の動画の時間への変換は timeline.js が行う。
 // Node（効果音生成）からも読み込むため、three.js 以外に依存しないこと。
 import * as THREE from 'three';
+import { SHORT } from './cut.js';
 
 export const DURATION = 37;
 
@@ -133,7 +134,7 @@ export function markersAt(t) {
 export const REAL_FLASHES = [[9.2, 0.75], [12.9, 0.6]];
 // 写真（data/spots/<img>.jpg）へ一瞬だけ画面全体を切り替える [開始時刻, 長さ, 地点, 画像名, 見出し, 補足]
 export const RECONS = [
-  [24.5, 1.2, 'london', 'london_dish', 'ちゃんぽん ＋ 焼き飯', 'MENU MATCH ／ SNS 投稿画像'],
+  [24.5, SHORT ? 2.4 : 1.2, 'london', 'london_dish', 'ちゃんぽん ＋ 焼き飯', 'MENU MATCH ／ SNS 投稿画像'],
 ];
 // いらだちで画面が乱れる瞬間
 export const IRRITATE = [28.05, 28.6, 30.655, 32.2];
@@ -183,7 +184,7 @@ export function hungerAt(t) {
   return Math.min(100, Math.max(h, 100 * ramp(t, 27.8, 28.3)));
 }
 
-export const introAt = (t) => window_(t, 0.3, 3.4, 0.6);
+export const introAt = (t) => (SHORT ? 0 : window_(t, 0.3, 3.4, 0.6)); // ショート版は冒頭のプロンプトがタイトル代わり
 export const profileAt = () => ({ a: 0, prog: 0 }); // 断面図は今回使わない
 
 // テロップの文字送りの速さ（文字/秒）。効果音のタイプ音もこれに合わせる
@@ -236,3 +237,13 @@ export const QUEUE = [
   [89.7, 521.6], [89.3, 523.3], [90.1, 524.9], [89.8, 526.8], [90.6, 528.6], [90.2, 530.4], [90.8, 532.1], [90.4, 533.9],
 ];
 export const STEAM = [88.6, 519.6]; // 店の入口（アーケード側）
+
+// ---------- ショート版（?cut=short）：約30秒。声は今の8本から切り出して使う（data/voice/short） ----------
+// 冒頭は AI にプロンプトを打ち込むところから（動画の秒。この間、物語の時間は止まっている）
+export const PROMPT = { len: 2.8, lines: [['八幡浜港を調査して。', 0.35, 0.95], ['ついでに、うまいちゃんぽん屋も。', 1.2, 2.2]], enter: 2.4 };
+if (SHORT) {
+  const L = { 1: '八幡浜港の調査ね。', 2: 'っていうか、ちゃんぽん屋多くない？', 3: 'ちょっと寄り道。', 5: 'うわ、もう並んでる。', 6: '……反則でしょ。' };
+  const T = { 5: 19.9, 6: 24.4 };
+  for (const p of PHASES) { if (L[p.no]) p.line = L[p.no]; if (T[p.no]) p.t = T[p.no]; }
+  Object.assign(CUES, { growls: [27.8] });
+}

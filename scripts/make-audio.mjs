@@ -2,7 +2,9 @@
 // 台本（web/timeline.js）のきっかけに合わせて音を置く。
 //   node scripts/make-audio.mjs [出力先.wav]
 import fs from 'node:fs/promises';
-import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule, IRRITATE } from '../web/timeline.js';
+import { DURATION, PHASES, SCANS, MARKERS, TYPE_RATE, REAL_FLASHES, RECONS, CUES, groundAt, voiceSchedule, IRRITATE, SHORT, PROMPT, END_CUT } from '../web/timeline.js';
+// ショート版（CUT=short）の声は data/voice/short から
+const VOICE_DIR = SHORT ? 'data/voice/short' : 'data/voice';
 
 // ===== 音量バランス（ここを変えれば全体の比率が変わる）=====
 const MIX = { bgm: 2.2, sfx: 0.45, scan: 0.56, type: 0.84, voice: 0.95, duck: 0.35, pico: 1.6, alarm: 1.6 };
@@ -112,7 +114,7 @@ G = ONLY === 'sfx' ? 0 : MIX.bgm;
   let lpL = 0, lpR = 0;
   for (let i = 0; i < N; i++) {
     const t = i / SR;
-    const vol = Math.min(1, t / 2.5) * (1 - Math.max(0, (t - (DURATION - 2.5)) / 2.5)) * (0.55 + 0.25 * groundAt(t));
+    const vol = Math.min(1, t / 2.5) * 1 /* 終わりは絞らずに砂嵐で切る */ * (0.55 + 0.25 * groundAt(t));
     let vL = 0, vR = 0;
     chord.forEach((f, k) => {
       const det = [0.997, 1, 1.004];
@@ -207,6 +209,11 @@ beep(CUES.boss, 1568, 0.12, 0.2, 0, 0.5); beep(CUES.boss + 0.13, 2093, 0.3, 0.2,
 // 続けざまに届く連絡：1通ごとに「ポーン」。課長は高い2音（少しずつ音を上げる）、同僚は低めの「ポコッ」
 CUES.bossMore.forEach((t, i) => { const up = 2 ** (i / 12); beep(t, 1568 * up, 0.05, 0.15, 0, 0.5); beep(t + 0.05, 2093 * up, 0.24, 0.17, 0, 0.7); });
 CUES.peerMore.forEach((t) => { beep(t, 880, 0.04, 0.15, 0, 0.4); beep(t + 0.045, 1175, 0.16, 0.15, 0, 0.6); });
+// ショート版の冒頭：プロンプトを打つキーの音と、送信（Enter）
+if (SHORT) {
+  for (const [s, a, b] of PROMPT.lines) for (let k = 0; k < s.length; k++) tick(a + ((b - a) * k) / s.length + (rand() - 0.5) * 0.02, 0.07);
+  tick(PROMPT.enter, 0.16); beep(PROMPT.enter + 0.03, 1318.5, 0.05, 0.12, 0, 0.4); beep(PROMPT.enter + 0.09, 1760, 0.18, 0.12, 0, 0.6);
+}
 // 終了
 boom(CUES.end, 0.5, 2.5);
 beep(CUES.end + 0.2, 1760, 0.5, 0.1, 0, 0.9);
@@ -234,11 +241,11 @@ out.writeUInt32LE(SR, 24); out.writeUInt32LE(SR * 4, 28); out.writeUInt16LE(4, 3
 out.write('data', 36); out.writeUInt32LE(N * 4, 40);
 // ---------- ナレーション（data/voice/ があれば重ねる） ----------
 const voice = new Float32Array(N), duck = new Float32Array(N).fill(1);
-const vIndex = await fs.readFile('data/voice/index.json', 'utf8').then(JSON.parse).catch(() => null);
+const vIndex = await fs.readFile(`${VOICE_DIR}/index.json`, 'utf8').then(JSON.parse).catch(() => null);
 if (vIndex && ONLY !== 'bgm' && ONLY !== 'sfx') {
   const sched = voiceSchedule(vIndex.lines);
   for (const [no, { start }] of Object.entries(sched)) {
-    const wav = await fs.readFile(`data/voice/${no}.wav`);
+    const wav = await fs.readFile(`${VOICE_DIR}/${no}.wav`);
     let off = 12; // "data" チャンクを探す
     while (wav.toString('ascii', off, off + 4) !== 'data') off += 8 + wav.readUInt32LE(off + 4);
     const n = wav.readUInt32LE(off + 4) / 2, s0 = Math.floor(start * SR);
@@ -261,7 +268,16 @@ if (vIndex && ONLY !== 'bgm' && ONLY !== 'sfx') {
 }
 
 const sat = (x) => Math.max(-1, Math.min(1, Math.tanh(x * 1.1) / Math.tanh(1.1))); // 軽いサチュレーション（はみ出しは切る）
+// 最後：砂嵐に切り替わった瞬間にほかの音を全部止め、「ザーッ」というノイズだけにして終わる
+const cutI = Math.floor(END_CUT * SR);
+let nz = 0;
 for (let i = 0; i < N; i++) {
+  if (i >= cutI) {
+    nz = 0.6 * nz + 0.4 * (rand() * 2 - 1);
+    const v = Math.round(sat(nz * 0.55) * 32767);
+    out.writeInt16LE(v, 44 + i * 4); out.writeInt16LE(Math.round(sat((rand() * 2 - 1) * 0.3) * 32767), 46 + i * 4);
+    continue;
+  }
   out.writeInt16LE(Math.round(sat(bus.L[i] * g * duck[i] + voice[i] + growlBus[i] * g * MIX.sfx * 2.2) * 32767), 44 + i * 4);
   out.writeInt16LE(Math.round(sat(bus.R[i] * g * duck[i] + voice[i] + growlBus[i] * g * MIX.sfx * 2.2) * 32767), 46 + i * 4);
 }

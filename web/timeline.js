@@ -1,10 +1,12 @@
 // 動画の時間軸。story.js（物語の時間で書いた台本）を、ナレーションの長さに合わせて伸び縮みさせる。
 // ほかのファイルはすべてここから読み込む（時間はすべて動画の秒）。
 import * as S from './story.js';
+import { SHORT } from './cut.js';
+export { CUT, SHORT } from './cut.js';
 
 // 伸び縮みの基準点 [物語の秒, 動画の秒]。セリフが長くなったら、ここの動画の秒をずらす
 // （各セリフは「フェーズの頭＋0.1秒」から始まるので、前のセリフが終わってから次のフェーズが来るようにする）
-export const WARP = [
+const WARP_FULL = [
   [0, 0], [3.5, 3.5],      // 1 上空から湾へ
   [7.5, 8.8],              // 2 港
   [11.6, 14.0],            // 3 市街地へ降下
@@ -16,6 +18,23 @@ export const WARP = [
   [33.3, 36.5],            // 8 中断
   [37, 42.3],
 ];
+// ショート版：港〜料理を詰める（冒頭のプロンプトの分は OFFSET で後ろへずらす）
+const WARP_SHORT = [
+  [0, 0], [3.5, 1.2],      // 1 湾へ（短く）
+  [7.5, 4.3],              // 2 港
+  [11.6, 7.2],             // 3 市役所へ降下
+  [14.6, 9.4],             // 4 アーケード
+  [19.2, 12.8],            // 5 店先（サーモグラフィで行列）
+  [23.6, 15.4],            // 6 料理の写真
+  [27.8, 18.2],
+  [28.9, 20.0],            // 7 警告 → 課長と同僚のチャット → 言い返す
+  [30.655, 21.9],          //   払いのける（「してるし」）
+  [33.3, 24.6],            // 8 中断（「続きは食べてから。並んでくる。」）
+  [36.6, 27.9],
+];
+export const WARP = SHORT ? WARP_SHORT : WARP_FULL;
+export const OFFSET = SHORT ? S.PROMPT.len : 0; // 冒頭のプロンプトの長さ（動画の秒）
+export const PROMPT = S.PROMPT;
 
 // 基準点のあいだを滑らかにつなぐ（単調な3次補間。速さが急に変わらないように）
 const xs = WARP.map((p) => p[0]), ys = WARP.map((p) => p[1]);
@@ -26,7 +45,8 @@ for (let i = 0; i < n; i++) {
   else m.push(dk[i - 1] * dk[i] <= 0 ? 0 : (2 * dk[i - 1] * dk[i]) / (dk[i - 1] + dk[i]));
 }
 // 物語の秒 → 動画の秒
-export function videoT(s) {
+export function videoT(s) { return OFFSET + videoT0(s); }
+function videoT0(s) {
   if (s <= 0) return s;
   if (s >= xs[n - 1]) return ys[n - 1] + (s - xs[n - 1]) * dk[n - 2];
   let i = 0; while (s > xs[i + 1]) i++;
@@ -35,17 +55,23 @@ export function videoT(s) {
 }
 // 動画の秒 → 物語の秒（二分探索で逆算）
 export function storyT(v) {
+  v -= OFFSET;
+  if (OFFSET && v <= 0) return 0; // プロンプトを打っている間は物語の時間を止める
   if (v <= 0) return v;
   if (v >= ys[n - 1]) return xs[n - 1] + (v - ys[n - 1]) / dk[n - 2];
   let lo = 0, hi = xs[n - 1];
-  for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (videoT(mid) < v) lo = mid; else hi = mid; }
+  for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (videoT0(mid) < v) lo = mid; else hi = mid; }
   return (lo + hi) / 2;
 }
 const V = (s) => +videoT(s).toFixed(4);
 const D = (t0, d) => V(t0 + d) - V(t0); // 長さの変換
 const at = (f) => (t, ...a) => f(storyT(t), ...a);
 
-export const DURATION = ys[n - 1];
+// 終わり方：最後のセリフ（「並んでくる。」）の直後に砂嵐を入れて、ブチッと切る
+export const STATIC = 0.35;                         // 砂嵐の長さ（秒）
+export const END_CUT = SHORT ? 29.85 : 38.95;       // 砂嵐に切り替わる時刻（動画の秒）。セリフを変えたらここも合わせる
+export const DURATION = END_CUT + STATIC;
+export const staticAt = (t) => t >= END_CUT;
 export const PHASES = S.PHASES.map((p) => ({ ...p, t: V(p.t) }));
 export const { ROUTE, QUEUE, STEAM, TYPE_RATE } = S;
 export const GROUND_T1 = V(S.GROUND_T1), GROUND_END = V(S.GROUND_END);

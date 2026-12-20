@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { POIS, LANDMARKS, ARCADE, toLocal, toLonLat, lon2tx, lat2ty } from './geo.js';
 import { CAST, PEOPLE_TEMP, buildRig, standPose, walkPose } from './people.js';
-import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM, NUC, SHOP_FOCUS, THERMAL } from './timeline.js';
+import { DURATION, PHASES, TYPE_RATE, cameraAt, focusAt, scanAt, markersAt, introAt, profileAt, photoAt, groundAt, realAt, glitchAt, reconAt, routeLineAt, ROUTE, MARKERS, voiceSchedule, RECONS, INTEL, hungerAt, rageAt, thermalAt, peopleAt, alertAt, bossAt, BOSS, shopFocusAt, QUEUE, STEAM, NUC, SHOP_FOCUS, THERMAL, SHORT, PROMPT, END_CUT, staticAt } from './timeline.js';
 
 const params = new URLSearchParams(location.search);
 const W = +params.get('w') || 1280, H = +params.get('h') || 720;
@@ -834,8 +834,9 @@ const focusHunt = (t) => HUNTS.reduce((s, t0) => { const q = t - t0; return q < 
 const wob = (t, f, ph) => Math.sin(t * f + ph) * 0.6 + Math.sin(t * f * 2.31 + ph * 1.7) * 0.3 + Math.sin(t * f * 5.17 + ph * 0.3) * 0.1;
 function shakeCamera(t, alt) {
   const air = Math.min(1, Math.max(0, (alt - 15) / 60));
-  const gust = Math.max(0, Math.sin(t * 0.37 + 1.1)) ** 6 * 0.006 * air;
-  const a = 0.0016 + 0.0026 * air;
+  // AI の仮想カメラなので揺れはごく弱く（ドローンらしい大きな揺れは入れない）
+  const gust = Math.max(0, Math.sin(t * 0.37 + 1.1)) ** 6 * 0.0012 * air;
+  const a = 0.0004 + 0.0006 * air;
   camera.rotateX(wob(t, 1.7, 0.4) * a + gust * Math.sin(t * 9.0));
   camera.rotateY(wob(t, 1.3, 2.1) * a);
   camera.rotateZ(wob(t, 0.9, 4.0) * a * 1.4 + gust * 0.7 * Math.sin(t * 7.3));
@@ -904,7 +905,7 @@ function updateMarkers(t) {
 }
 
 // ---------- HUD ----------
-const voiceIndex = await fetch('/data/voice/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const voiceIndex = await fetch(SHORT ? '/data/voice/short/index.json' : '/data/voice/index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const VOICE = voiceSchedule(voiceIndex ? voiceIndex.lines : null); // ナレーションの開始時刻と長さ
 if (voiceIndex && voiceIndex.speaker) document.getElementById('credit-voice').textContent = `ナレーション：${voiceIndex.speaker}`;
 const $ = (id) => document.getElementById(id);
@@ -991,6 +992,7 @@ function updateHud(t) {
   $('reticle').style.transform = `translate(-50%, -50%) scale(${1.25 - 0.25 * g})`;
   $('lowalt').style.opacity = g * (Math.floor(t * 3) % 2 ? 0.35 : 1);
 
+  updatePrompt(t);
   const intro = introAt(t);
   $('intro').style.opacity = intro;
   $('intro').style.letterSpacing = `${(1 - intro) * 0.2}em`;
@@ -1034,7 +1036,8 @@ function renderAt(t) {
   const real = realAt(t);
   shared.uReal.value = real;
   bloom.strength = 0.35 * (1 - 0.8 * real) * (1 - 0.3 * th);
-  glitch.uniforms.uGlitch.value = glitchAt(t);
+  glitch.uniforms.uGlitch.value = Math.max(glitchAt(t), Math.min(1, Math.max(0, (t - (END_CUT - 0.12)) / 0.12))); // 切れる直前に乱れる
+  updateStatic(t);
   glitch.uniforms.uSeed.value = Math.floor(t * 30) % 97;
   document.getElementById('realtag').style.opacity = real > 0.5 ? 1 : 0;
   // お店の写真に切り替え
@@ -1129,6 +1132,43 @@ const alMore = BOSS.more.map(([tm, text, who, key], i) => {
 // 「ポン」と出る大きさ：小さく出て一瞬大きく膨らみ、元に戻る
 const popScale = (q) => (q < 0 ? 0 : q < 0.07 ? 0.55 + (q / 0.07) * 0.65 : q < 0.2 ? 1.2 - ((q - 0.07) / 0.13) * 0.2 : 1);
 const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+// 最後の砂嵐（粗いノイズを画面全体に。コマごとに乱数を変える）
+const staticCv = document.createElement('canvas');
+staticCv.width = PORTRAIT ? 108 : 192; staticCv.height = PORTRAIT ? 192 : 108;
+Object.assign(staticCv.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', imageRendering: 'pixelated', display: 'none', zIndex: 50 });
+document.getElementById('stage').appendChild(staticCv);
+const staticCtx = staticCv.getContext('2d'), staticImg = staticCtx.createImageData(staticCv.width, staticCv.height);
+function updateStatic(t) {
+  const on = staticAt(t);
+  staticCv.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  let s = Math.floor(t * 30) * 2654435761 >>> 0;
+  const d = staticImg.data;
+  for (let i = 0; i < d.length; i += 4) {
+    s = (s + 0x6d2b79f5) | 0; let r = Math.imul(s ^ (s >>> 15), 1 | s); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; // 乱数（縞が出ないもの）
+    const v = (((r ^ (r >>> 14)) >>> 0) / 4294967296) ** 1.4 * 255;
+    d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+  }
+  staticCtx.putImageData(staticImg, 0, 0);
+}
+// ショート版の冒頭：AI にプロンプトを打ち込む（この間は HUD を隠す）
+const hudEl = document.querySelector('.hud');
+function updatePrompt(t) {
+  if (!SHORT) return;
+  const cover = 1 - Math.min(1, Math.max(0, (t - (PROMPT.len - 0.3)) / 0.3));
+  $('prompt').style.opacity = Math.min(1, t / 0.15) * cover;
+  hudEl.style.opacity = 1 - cover;
+  let text = '';
+  PROMPT.lines.forEach(([s, a, b], i) => {
+    const n = Math.floor(s.length * Math.min(1, Math.max(0, (t - a) / (b - a))));
+    if (t >= a) text += (i ? '\n' : '') + s.slice(0, n);
+  });
+  $('p-text').textContent = text;
+  const typing = PROMPT.lines.some(([, a, b]) => t >= a && t < b);
+  $('p-caret').style.opacity = t >= PROMPT.enter ? 0 : typing || Math.floor(t * 2.5) % 2 === 0 ? 1 : 0;
+  $('p-st').textContent = t >= PROMPT.enter ? '▶ ANALYZING' : 'READY';
+  $('prompt').querySelector('.pbox').style.borderColor = t >= PROMPT.enter && t < PROMPT.enter + 0.08 ? '#fff' : '';
+}
 function updateAlert(t) {
   const { a, p, out } = alertAt(t);
   if (!a) { alEl.style.opacity = 0; return; }
@@ -1181,7 +1221,7 @@ function updateThermalHud(t, th) {
 
 // 字形の先読み（日本語フォントは文字ごとに分割読込のため）
 document.getElementById('glyphs').textContent =
-  PHASES.map((p) => p.title + p.body + p.line).join('') + BOSS.name + BOSS.text + 'みなっと新町市役所ロンドン丸山イーグル向灘▪▮' + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
+  PHASES.map((p) => p.title + p.body + p.line).join('') + BOSS.name + BOSS.text + PROMPT.lines.map((l) => l[0]).join('') + 'みなっと新町市役所ロンドン丸山イーグル向灘▪▮' + Object.values(POIS).map((p) => p.name + (p.addr || '')).join('') + '写真出典：国土地理院空中写真' + document.querySelector('.hud').textContent;
 await document.fonts.ready;
 
 window.DURATION = DURATION;

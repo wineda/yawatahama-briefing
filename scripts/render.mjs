@@ -2,6 +2,7 @@
 //   node scripts/render.mjs [--w 1920 --h 1080 --fps 30 --out out/yawatahama_briefing.mp4]
 //   node scripts/render.mjs --stills 2,9,14,19   … 指定秒の静止画だけ書き出す（確認用）
 //   node scripts/render.mjs --draft --from 17 --to 25   … 確認用の下書き（低画質・指定区間だけ。数十秒〜1分ほど）
+//   --cut short   … ショート版（約30秒・最後が冒頭につながる。つかみは add-teaser.mjs で付ける）
 //   --soft 3.0   … サーモグラフィで人をにじませる幅（試し用。既定値は web/main.js の HEAT_SOFT）
 import { createRequire } from 'node:module';
 import { spawn, execFileSync } from 'node:child_process';
@@ -25,7 +26,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage({ viewport: { width: W, height: H } });
 page.on('pageerror', (e) => console.error('[page]', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.error('[console]', m.text()); });
-await page.goto(`http://127.0.0.1:${PORT}/web/index.html?mode=render&w=${W}&h=${H}${args.soft ? `&soft=${args.soft}` : ''}`);
+await page.goto(`http://127.0.0.1:${PORT}/web/index.html?mode=render&w=${W}&h=${H}${args.soft ? `&soft=${args.soft}` : ''}${args.cut ? `&cut=${args.cut}` : ''}`);
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 180000 });
 const duration = await page.evaluate(() => window.DURATION);
 await fs.mkdir(path.dirname(OUT), { recursive: true });
@@ -47,7 +48,7 @@ if (args.stills) {
   const first = Math.round(T0 * FPS), total = Math.round(T1 * FPS);
   // 効果音・BGM（--mute で無音）
   const audio = args.mute ? null : path.join(path.dirname(OUT), 'audio.wav');
-  if (audio) execFileSync('node', [path.join(path.dirname(new URL(import.meta.url).pathname), 'make-audio.mjs'), audio], { stdio: 'inherit' });
+  if (audio) execFileSync('node', [path.join(path.dirname(new URL(import.meta.url).pathname), 'make-audio.mjs'), audio], { stdio: 'inherit', env: { ...process.env, ...(args.cut ? { CUT: args.cut } : {}) } });
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-',
     ...(audio ? ['-ss', String(first / FPS), '-i', audio, '-c:a', 'aac', '-b:a', '192k', '-shortest'] : []),
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', String(args.crf || (DRAFT ? 28 : 23)), '-preset', DRAFT ? 'veryfast' : 'medium', '-movflags', '+faststart', OUT], { stdio: ['pipe', 'inherit', 'inherit'] });

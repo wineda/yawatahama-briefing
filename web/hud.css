@@ -227,3 +227,16 @@ body { font-family: 'JetBrains Mono', 'Noto Sans JP', monospace; color: var(--fg
 
 /* 赤外線カメラの校正中の表示 */
 #thermo .nuc { margin-left: calc(10 * var(--u)); color: #fff; background: rgba(255, 255, 255, 0.12); padding: 0 calc(5 * var(--u)); opacity: 0; }
+
+/* ショート版の冒頭：プロンプト入力 */
+#prompt { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.9); opacity: 0; pointer-events: none; }
+#prompt .pbox { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(560 * var(--u)); border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.6); }
+#prompt .ph { display: flex; justify-content: space-between; font-size: calc(11 * var(--u)); letter-spacing: 0.2em; color: var(--fg-dim); padding: calc(8 * var(--u)) calc(14 * var(--u)); border-bottom: 1px solid rgba(255, 255, 255, 0.18); }
+#prompt #p-st { color: var(--acc); }
+#prompt .pl { display: flex; gap: calc(12 * var(--u)); padding: calc(18 * var(--u)) calc(16 * var(--u)) calc(20 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 700; line-height: 1.55; color: #fff; }
+#prompt .gt { color: var(--acc); }
+#prompt #p-text { white-space: pre-wrap; }
+#prompt #p-caret { display: inline-block; width: 0.55em; height: 1.1em; margin-left: 0.08em; vertical-align: -0.15em; background: var(--acc); }
+.portrait #prompt .pbox { width: calc(660 * var(--u)); }
+.portrait #prompt .pl { font-size: calc(36 * var(--u)); }
+.portrait #prompt .ph { font-size: calc(15 * var(--u)); }

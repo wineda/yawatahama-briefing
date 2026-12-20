@@ -24,6 +24,7 @@ npm run audio     # 効果音・BGMだけ生成 → out/audio.wav
 - 確認用の静止画だけ書き出す：`npm run render -- --stills 5,15.5,24`
 - 確認用の下書き（640×360・15コマ/秒、区間指定）：`npm run render -- --draft --from 17 --to 25`（8秒分で約30秒。全体でも約2分）
 - 冒頭に「つかみ」（警告の場面を一瞬→砂嵐→本編）を付ける：`node scripts/add-teaser.mjs out/本編.mp4 out/完成.mp4`
+- ショート版（約30秒・冒頭はプロンプト入力・最後は砂嵐）：`node scripts/render.mjs --cut short --w 1080 --h 1920 --out out/short.mp4`。声は `node scripts/make-short-voice.mjs` で今の8本から切り出す
 - 無音で書き出す：`npm run render -- --mute`
 - Playwright（Chromium）が必要です。手元のPCで動かす場合は `npm i -D playwright && npx playwright install chromium` を実行してください。
 
