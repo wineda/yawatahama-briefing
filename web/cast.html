@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- 配役の見本：サーモグラフィに出る人を、正面・斜め・横・後ろから並べて確かめるページ（映像には使わない）
+     /web/cast.html?b=f（体型で絞る）&n=mTee,fSkirt（配役を指定）&rows=2（段数）&walk=1（歩き姿）&t=1.2（時刻） -->
+<html lang="ja"><head><meta charset="utf-8"><title>配役の見本</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}</style>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js" } }</script>
+</head><body><script type="module">
+import * as THREE from 'three';
+import { CAST, PEOPLE_TEMP, buildRig, standPose, walkPose } from './people.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight;
+const names = q.get('n') ? q.get('n').split(',') : Object.keys(CAST).filter((n) => !q.get('b') || CAST[n].b === q.get('b'));
+const renderer = new THREE.WebGLRenderer({ antialias: true }); renderer.setSize(W, H); document.body.appendChild(renderer.domElement);
+// 映像と同じ色（鉄の色）を、ここでは直接塗る
+const mat = new THREE.ShaderMaterial({
+  vertexShader: `attribute float aKind; attribute float aSeed; varying float vKind; varying float vSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    void main() { vKind = aKind; vSeed = aSeed; vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = vec3(0.0, 0.0, 1.0); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying float vKind; varying float vSeed; varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    ${PEOPLE_TEMP}
+    vec3 iron(float t) { t = clamp(t, 0.0, 1.0);
+      vec3 c = mix(vec3(0.0, 0.0, 0.02), vec3(0.10, 0.0, 0.30), smoothstep(0.0, 0.22, t));
+      c = mix(c, vec3(0.50, 0.0, 0.42), smoothstep(0.18, 0.38, t)); c = mix(c, vec3(0.88, 0.12, 0.05), smoothstep(0.36, 0.55, t));
+      c = mix(c, vec3(1.0, 0.50, 0.0), smoothstep(0.52, 0.70, t)); c = mix(c, vec3(1.0, 0.86, 0.20), smoothstep(0.68, 0.86, t));
+      return mix(c, vec3(1.0, 1.0, 0.92), smoothstep(0.86, 1.0, t)); }
+    void main() { float rim = pow(1.0 - abs(dot(normalize(vN), vV)), 2.0); gl_FragColor = vec4(iron(peopleTemp(vKind, vSeed, vP, rim)), 1.0); }` });
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a0018);
+const cols = 4, gapX = 1.0, gapN = 0.5;
+const perRow = Math.ceil(names.length / (+q.get('rows') || 1)), cellW = cols * gapX + gapN, rowH = 2.1;
+const rigs = [];
+names.forEach((n, i) => {
+  const cx = (i % perRow) * cellW, cy = -Math.floor(i / perRow) * rowH;
+  [0, 0.75, Math.PI / 2, Math.PI].forEach((yaw, j) => {
+    const R = buildRig(CAST[n], i + 1, mat); R.root.position.set(cx + j * gapX, cy, 0); R.root.rotation.y = yaw; scene.add(R.root); rigs.push(R);
+  });
+});
+const totalW = perRow * cellW - gapN, totalH = Math.ceil(names.length / perRow) * rowH;
+const half = Math.max(totalW / 2 + 0.3, (totalH / 2 + 0.1) * (W / H));
+const cam = new THREE.OrthographicCamera(-half, half, half * H / W, -half * H / W, -10, 10);
+cam.position.set(totalW / 2 - gapX / 2, 1.0 - (totalH - rowH) / 2 - 0.05, 5);
+const t = +q.get('t') || 0;
+for (const R of rigs) { if (q.get('walk')) { R.pelvis.position.x = 0; walkPose(R, (t * 0.9) % 1, 1.0); } else standPose(R, t); }
+renderer.render(scene, cam);
+window.__ready = true;
+</script></body></html>

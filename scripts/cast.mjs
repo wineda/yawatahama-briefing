@@ -1,0 +1,20 @@
+// 配役の見本（web/cast.html）を画像にする。  node scripts/cast.mjs [--b f] [--n mTee,fSkirt] [--walk] [--t 0.3] [--rows 2] [--out out/cast.png]
+import { createRequire } from 'node:module';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { startServer } from './serve.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const argv = process.argv.slice(2);
+const args = Object.fromEntries(argv.flatMap((v, i) => (v.startsWith('--') ? [[v.slice(2), argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true]] : [])));
+const OUT = args.out || 'out/cast.png', PORT = 6173 + Math.floor(Math.random() * 1000);
+const server = await startServer(PORT);
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: +(args.w || 1800), height: +(args.h || 900) } });
+page.on('pageerror', (e) => console.error('[page]', e.message));
+const qs = new URLSearchParams({ ...(args.b ? { b: args.b } : {}), ...(args.n ? { n: args.n } : {}), ...(args.walk ? { walk: 1 } : {}), t: args.t || 0, rows: args.rows || 1 });
+await page.goto(`http://127.0.0.1:${PORT}/web/cast.html?${qs}`);
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+await fs.mkdir(path.dirname(OUT), { recursive: true });
+await page.screenshot({ path: OUT });
+console.log('書き出し', OUT);
+await browser.close(); server.close();

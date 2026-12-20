@@ -35,6 +35,8 @@ npm run audio     # 効果音・BGMだけ生成 → out/audio.wav
 | `web/story.js` | **台本**（物語の時間で記述）：カメラの動き、テロップ、マーカー、強調範囲、写真の濃さ、実写に切り替わる瞬間 `REAL_FLASHES`（ここを編集すれば演出が変わります） |
 | `scripts/make-audio.mjs` | 効果音・BGMをプログラムで合成（台本のきっかけに同期。素材のライセンス不要）。音量比は先頭の `MIX` で調整 |
 | `web/main.js` | three.js のシーン（地形・海・建物・道路・発光）とHUDの更新 |
+| `web/people.js` | サーモグラフィに映る人（体型・髪型・服・立ち方・歩き方） |
+| `web/cast.html`・`scripts/cast.mjs` | 人の見本を並べて画像にする確認用ページ（映像には使わない） |
 | `scripts/render.mjs` | ブラウザで1コマずつ描画し、ffmpeg で mp4 に変換 |
 
 ## お店の写真を使う
