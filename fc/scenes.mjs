@@ -6,7 +6,7 @@ import * as A from './art.mjs';
 import { T, LINES, MSGS, MOVES, JUMPS, MIKANS, SHOPS, popTime, HITS, FPS, DURATION } from './cues.mjs';
 
 const W = 216, H = 384;
-const WY = 212, WH = 86; // 文章の窓の位置と高さ
+const WY = 212, WH = 62; // 文章の窓の位置と高さ
 const rd = (p) => fs.readFileSync(new URL('../data/' + p, import.meta.url));
 const J = (p) => JSON.parse(rd(p));
 const hash = (x, y = 0) => { let h = Math.imul(x * 374761393 + y * 668265263, 1274126177); h ^= h >>> 13; h = Math.imul(h, 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -82,7 +82,7 @@ function msgWin(s, m, t) {
   s.win(4, WY, 208, WH, m.who);
   if (!pg) return;
   const [a, str] = pg, n = str.split('\n').length;
-  s.text(str.slice(0, Math.floor((t - a) * m.cps)), 14, WY + (n > 2 ? 14 : 22), 0x30, { scale: 2, lh: n > 2 ? 22 : 26 });
+  s.text12(str.slice(0, Math.floor((t - a) * m.cps)), 16, WY + [25, 15, 9][n - 1], 0x30, { lh: n > 2 ? 16 : 20 });
   if ((t - a) * m.cps > str.length && Math.floor(t * 4) % 2) s.text('▼', 100, WY + WH - 10);
 }
 const VOL = {}; // 声の大きさ（口の動き）
@@ -94,8 +94,8 @@ function speech(s, t, no) {
   const page = out.split('\f').length - 1, n = full.split('\f')[page].split('\n').length;
   const v = VOL[no][Math.floor((t - l.t) * FPS)] || 0, talk = v > 0.45 ? 2 : v > 0.12 ? 1 : 0;
   s.win(4, WY, 208, WH);
-  s.draw(A.face(l.mood, talk, Math.floor(t * 60) % 170 < 6), 10, WY + 22);
-  s.text(out.split('\f')[page], 55, WY + (n > 2 ? 14 : n > 1 ? 22 : 35), 0x30, { scale: 2, lh: n > 2 ? 22 : 26 });
+  s.draw(A.face(l.mood, talk, Math.floor(t * 60) % 170 < 6), 10, WY + 11);
+  s.text12(out.split('\f')[page], 55, WY + [25, 15, 9][n - 1], 0x30, { lh: n > 2 ? 16 : 20 });
   return true;
 }
 // 画面を暗くする／明るくする（本体のやり方：色番号の段をずらす）
@@ -147,13 +147,13 @@ const ITEMS = [['みかん', A.mikan], ['じゃこカツ', A.jako], ['たちう�
 function menu(s, t) {
   field(s, T.menu - 0.001 + (t - T.menu) * 1e-6);
   const p = t - T.menu;
-  s.win(2, 30, 148, 30).text('なにを しらべる？', 10, 41, 0x30);
-  const h = Math.min(122, 16 + Math.floor(p * 800));
-  s.win(2, 66, 212, h, h > 118 ? 'おいしいもの' : '');
-  if (h >= 122) {
+  s.win(20, 40, 124, 28).text12('なにを しらべる？', 30, 48, 0x30);
+  const h = Math.min(104, 16 + Math.floor(p * 800));
+  s.win(20, 76, 176, h, h > 100 ? 'おいしいもの' : '');
+  if (h >= 104) {
     const cur = MOVES.filter((m) => t >= m).length, chosen = t >= T.pick;
-    ITEMS.forEach(([n, ic], i) => { const y = 80 + i * 26, dim = chosen && i !== 3; s.draw(ic, 22, y + 1, dim ? { mono: 0x00 } : {}); s.text(n, 42, y, dim ? 0x00 : chosen && Math.floor(t * 8) % 2 && t < T.pick + 0.6 ? 0x28 : 0x30, { scale: 2 }); });
-    if (!chosen || Math.floor(t * 8) % 2 || t > T.pick + 0.6) s.draw(A.cursor, 10, 84 + cur * 26);
+    ITEMS.forEach(([n, ic], i) => { const y = 92 + i * 21, dim = chosen && i !== 3; s.draw(ic, 46, y, dim ? { mono: 0x00 } : {}); s.text12(n, 68, y, dim ? 0x00 : chosen && Math.floor(t * 8) % 2 && t < T.pick + 0.6 ? 0x28 : 0x30); });
+    if (!chosen || Math.floor(t * 8) % 2 || t > T.pick + 0.6) s.draw(A.cursor, 32, 95 + cur * 21);
   }
   if (t < T.pick || !speech(s, t, 1)) msgWin(s, MSGS.quest, t);
 }
@@ -168,7 +168,7 @@ function town(s, t) {
     if (q < 0.05) s.ell(x + 4, y + 3, 7, 7, 0x30); else s.draw(A.miniBowl, x, y);
     if (lon && t > 12.6) { const r = 9 + (Math.floor(t * 6) % 2) * 2; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.rect(x + 4 + a * r - (a > 0 ? 4 : 0), y + 3 + b * r, 5, 2, 0x16).rect(x + 4 + a * r, y + 3 + b * r - (b > 0 ? 4 : 0), 2, 5, 0x16); }
   });
-  s.rect(0, 0, W, 64, K).text('ちゃんぽんやを さがせ！', 12, 29, 0x30).draw(A.bowlIcon, 74, 44).text('×', 94, 46, 0x30).text(String(n).padStart(2, '0') + 'けん', 106, 42, n === SHOPS && Math.floor(t * 6) % 2 ? 0x28 : 0x30, { scale: 2 });
+  s.rect(0, 0, W, 64, K).text12('ちゃんぽんやを さがせ！', 12, 26, 0x30).draw(A.bowlIcon, 74, 44).text('×', 94, 46, 0x30).text(String(n).padStart(2, '0'), 106, 42, n === SHOPS && Math.floor(t * 6) % 2 ? 0x28 : 0x30, { scale: 2 }).text12('けん', 141, 45, 0x30);
   speech(s, t, 2);
 }
 // ---------- 3 町を歩く（見下ろし） ----------
@@ -263,8 +263,8 @@ function arcade(s, t) {
 }
 // ---------- 6 ちゃんぽん戦 ----------
 const CHAMP = A.champon(), MESHI = A.yakimeshi();
-function status(s, hun) { const c = hun >= 100 ? 0x16 : 0x30; s.win(4, 30, 100, 40, 'ハッカー').text('くうふく', 10, 46, c).text(String(hun).padStart(3, ' '), 43, 44, c, { scale: 2, sp: 8 }).text('％', 91, 50, c); }
-function command(s, a, b, cur) { s.win(108, 30, 104, 40, 'めいれい').text(a, 130, 41, 0x30).text(b, 130, 54, 0x30).draw(A.cursor, 116, cur ? 54 : 41); }
+function status(s, hun) { const c = hun >= 100 ? 0x16 : 0x30; s.win(4, 30, 100, 44, 'ハッカー').text('くうふく', 10, 48, c).text(String(hun).padStart(3, ' '), 43, 46, c, { scale: 2, sp: 8 }).text('％', 91, 52, c); }
+function command(s, a, b, cur) { s.win(108, 30, 104, 44, 'めいれい').text12(a, 132, 39, 0x30).text12(b, 132, 53, 0x30).draw(A.cursor, 118, cur ? 56 : 42); }
 function battle(s, t) {
   s.fill(K);
   const f = Math.floor(t * 60), p = t - T.champ, hit = HITS.find((h) => t >= h && t < h + 0.35), sh = hit ? (Math.floor(t * 30) % 2 ? 4 : -4) : 0;
@@ -281,7 +281,7 @@ function battle(s, t) {
   if (hit && t < hit + 0.05) s.fill(0x30);
   status(s, t < 27.45 ? 88 : t < T.meshi ? 91 : t < 31.9 ? 95 : t < T.growl + 0.6 ? 99 : 100);
   command(s, 'たべる', 'がまん', Math.floor(t * 3) % 4 === 3);
-  if (t >= T.growl) { msgWin(s, MSGS.growl, t); const q = Math.floor((t - T.growl) * 8), gx = 6 + (q % 2) * 2; s.win(gx, 172, 128, 40).text('ぐぅ' + '～'.repeat(Math.min(3, q)), gx + 5, 180, 0x28, { scale: 3 }); }
+  if (t >= T.growl) { msgWin(s, MSGS.growl, t); const q = Math.floor((t - T.growl) * 8), gx = 6 + (q % 2) * 2; s.win(gx, 172, 130, 38).text12('ぐぅ' + '～'.repeat(Math.min(3, q)), gx + 6, 178, 0x28, { scale: 2 }); }
   else if (t < T.attack) msgWin(s, MSGS.champ, t); else if (!speech(s, t, 6)) msgWin(s, MSGS.attack, t);
 }
 // 敵に出会ったときの切り替え：外から渦巻きに黒く塗る

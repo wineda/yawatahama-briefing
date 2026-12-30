@@ -59,6 +59,18 @@ export class Art {
     }
     return this;
   }
+  // 1文字 12×12（セリフ・選択肢）。空白は半分の幅
+  text12(s, x, y, c = 0x30, { scale = 1, lh = 18 } = {}) {
+    let X = x | 0;
+    for (const ch of s) {
+      if (ch === '\n') { X = x | 0; y += lh; continue; }
+      if (ch === ' ') { X += 6 * scale; continue; }
+      const g = FONT.g12[ch]; if (!g) throw new Error('12ドットのフォントに無い文字: ' + ch);
+      for (let j = 0; j < 13; j++) { const b = parseInt(g.slice(j * 4, j * 4 + 4), 16); for (let i = 0; i < 16; i++) if (b & (0x8000 >> i)) this.rect(X + i * scale, (y | 0) + j * scale, scale, scale, c); }
+      X += 12 * scale;
+    }
+    return this;
+  }
   // ロゴ：行ごとに色を変える（cols = 上から順）
   big(rows, x, y, cols, clip = 1e9) { rows.forEach((r, j) => { const c = Array.isArray(cols) ? cols[Math.min(cols.length - 1, Math.floor((j * cols.length) / rows.length))] : cols; for (let i = 0; i < Math.min(r.length, clip); i++) if (r[i] === '1') this.px(x + i, y + j, c); }); return this; }
   bigOut(rows, x, y, c, r = 1) { for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (a * a + b * b <= r * r + 1) this.big(rows, x + a, y + b, c); return this; }

@@ -1,8 +1,9 @@
 # fc/font.json に使ったフォント
 
-字形を 8×8 ドット（ロゴは1ビット画像）に変換して収めています。
+字形を 8×8・12×12 ドット（ロゴは1ビット画像）に変換して収めています。
 
-- かな・記号：美咲ゴシック第2（Copyright(C) 2002-2021 Num Kadoma）。改変・再配布自由、無保証
+- セリフ・選択肢（12ドット）：M+ BITMAP FONTS（Copyright 2002-2005 COZ）。改変・再配布自由、無保証
+- 小さいかな・記号・漢字（8ドット）：美咲ゴシック第2（Copyright(C) 2002-2021 Num Kadoma）。改変・再配布自由、無保証
 - 英数字：Press Start 2P（SIL Open Font License 1.1）
 - ロゴ：Dela Gothic One（SIL Open Font License 1.1）
 
