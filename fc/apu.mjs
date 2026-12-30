@@ -2,7 +2,7 @@
 //   node fc/apu.mjs out/fc_audio.wav     （ONLY=bgm / sfx / voice で一部だけ）
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { T, LINES, MSGS, MOVES, JUMPS, MIKANS, SHOPS, popTime, HITS, MEOW, DURATION } from './cues.mjs';
+import { T, LINES, MSGS, MOVES, JUMPS, MIKANS, SHOPS, popTime, HITS, DURATION } from './cues.mjs';
 
 const SR = 48000, OS = 4, CPU = 1789773, NF = Math.ceil(DURATION * 60) + 1;
 const ONLY = process.env.ONLY;
@@ -87,7 +87,7 @@ const hitS = (t, big = 1) => { seq('noi', t, Array.from({ length: 14 * big }, (_
 const thud = (t) => { seq('noi', t, [12, 13, 13, 14, 14, 14, 15, 15].map((p, i) => [p, 15 - i * 2, 0])); seq('tri', t, Array.from({ length: 10 }, (_, i) => [220 * 0.8 ** i, 1])); };
 [0.38, 0.63, 0.88].forEach(thud);                                                          // ロゴが着地
 pulse(T.press, 24, (i) => [[784, 988, 1175, 1568][(i >> 1) % 4], 13 - (i >> 1), 2]);         // スタート
-for (const m of Object.values(MSGS)) { const sil = new Set([...' 　\n']); [...m.s].forEach((c, i) => { if (!sil.has(c) && i % 2 === 0) pulse(m.t + i / m.cps, 2, (k) => [m === MSGS.bossTalk ? 330 : 1320, 6 - k * 2, m === MSGS.bossTalk ? 2 : 1]); }); } // 文字送り
+for (const m of Object.values(MSGS)) for (const [t0, str] of m.pages) [...str].forEach((c, i) => { if (!' \n'.includes(c) && i % 2 === 0) pulse(t0 + i / m.cps, 2, (k) => [m === MSGS.bossTalk ? 330 : 1320, 6 - k * 2, m === MSGS.bossTalk ? 2 : 1]); }); // 文字送り
 MOVES.forEach((t) => pulse(t, 4, (i) => [i < 2 ? 880 : 1320, 11 - i, 1]));
 pulse(T.pick, 16, (i) => [i < 5 ? 1047 : 1568, 13 - (i >> 1), 2]);
 for (let i = 0; i < SHOPS; i++) pulse(popTime(i), 3, (k) => [440 * 2 ** (([0, 2, 4, 7, 9][i % 5] + 12 * Math.floor(i / 5)) / 12 / 1.6), 11 - k * 3, 2]); // 店がポンポン出る（だんだん高く）
@@ -97,6 +97,7 @@ MIKANS.forEach((t) => pulse(t, 9, (i) => [[1319, 1568, 2093][Math.min(2, i >> 1)
 pulse(24.0, 10, (i) => [i < 4 ? 1175 : 1760, 13 - i, 2]);                                    // 「！」
 pulse(T.enc, 40, (i) => [300 + ((i * 97) % 11) * 130, 13 - (i >> 3), 1], 'p1'); pulse(T.enc, 40, (i) => [1600 * 0.95 ** i, 13 - (i >> 3), 2]); seq('noi', T.enc, Array.from({ length: 40 }, (_, i) => [(i >> 1) % 12, 9, 0]));
 HITS.forEach((t) => hitS(t, 1.5));
+pulse(T.meshi, 18, (i) => [[784, 1047, 1319][Math.min(2, i >> 2)], 13 - (i >> 1), 2]);           // 焼き飯がついてきた
 pulse(T.growl, 58, (i) => [(82 + 26 * Math.sin(i * 0.33) + 12 * Math.sin(i * 1.1)) * (1 - i * 0.004), i % 5 === 4 ? 4 : 14 - (i >> 3), 2], 'p1'); seq('tri', T.growl, Array.from({ length: 58 }, (_, i) => [(62 + 20 * Math.sin(i * 0.33)) * (1 - i * 0.004), 1])); seq('noi', T.growl, Array.from({ length: 58 }, (_, i) => [14, i % 4 < 2 ? 7 : 2, 0])); // ぐぅ〜
 for (let i = 0; i < F(T.boss) - F(T.warn); i++) { const k = (i % 24) / 24, f = 520 + 520 * k; seq('p1', T.warn + i / 60, [[f, 13, 2]]); if (i % 60 > 30) seq('p2', T.warn + i / 60, [[f * 1.01, 8, 1]]); if (i % 24 < 5) seq('noi', T.warn + i / 60, [[12, 12 - (i % 24) * 2, 0]]); }
 thud(T.boss + 0.3); hitS(T.boss + 0.32, 2);
@@ -109,8 +110,7 @@ for (let k = 0; k < 7; k++) seq('noi', T.flee + 0.1 + k * 0.12, [[6, 9, 0], [7, 
 for (let i = 0, n = F(T.off) - F(T.glitch); i < n; i++) { const h = Math.abs(Math.sin((i >> 2) * 127.1) * 43758.5) % 1; seq('p1', T.glitch + i / 60, [[523 * (i > 14 ? [1, 1.06, 0.5, 2.1][(h * 4) | 0] : 1), 13, 2]]); seq('p2', T.glitch + i / 60, [[i > 14 ? 90 + h * 2600 : 659, 11, (h * 4) | 0]]); seq('tri', T.glitch + i / 60, [[131, 1]]); if (i > 14) seq('noi', T.glitch + i / 60, [[(h * 16) | 0, 9, 1]]); }
 
 // ---------- 波形を作る ----------
-export function synth({ cat = false } = {}) {
-  if (cat) pulse(MEOW, 30, (i) => [i < 8 ? 620 + i * 45 : 980 - (i - 8) * 17, i < 24 ? 12 : 12 - (i - 23) * 2, i % 4 < 2 ? 1 : 2], 'p1'); // にゃー
+export function synth() {
   const N = Math.ceil(DURATION * SR), chip = new Float64Array(N);
   const DUTY = [[0, 1, 0, 0, 0, 0, 0, 0], [0, 1, 1, 0, 0, 0, 0, 0], [0, 1, 1, 1, 1, 0, 0, 0], [1, 0, 0, 1, 1, 1, 1, 1]];
   const quant = (f, div) => CPU / (div * (Math.min(2047, Math.max(8, Math.round(CPU / (div * f)) - 1)) + 1)); // 本体の音程の刻みに丸める
@@ -145,12 +145,12 @@ export function synth({ cat = false } = {}) {
     for (let i = Math.max(0, s0 - 0.12 * SR) | 0; i < Math.min(N, s0 + M + 0.25 * SR); i++) { const k = i < s0 ? (i - s0 + 0.12 * SR) / (0.12 * SR) : i < s0 + M ? 1 : 1 - (i - s0 - M) / (0.25 * SR); duck[i] = Math.min(duck[i], 1 - (1 - MIX.duck) * k); }
   }
   const cut = Math.floor(T.off * SR), out = new Float64Array(N); let pk = 0;
-  for (let i = 0; i < N; i++) { out[i] = i >= cut && i < cut + 0.3 * SR ? (i < cut + 90 ? 0.4 * (1 - (i - cut) / 90) : 0) : chip[i] * 1.35 * MIX.chip * duck[i] + voice[i] * MIX.voice; pk = Math.max(pk, Math.abs(out[i])); }
+  for (let i = 0; i < N; i++) { out[i] = i >= cut ? (i < cut + 90 ? 0.4 * (1 - (i - cut) / 90) : 0) : chip[i] * 1.35 * MIX.chip * duck[i] + voice[i] * MIX.voice; pk = Math.max(pk, Math.abs(out[i])); }
   console.log(`音声：最大値 ${pk.toFixed(2)}`);
   return out.map((v) => Math.tanh(v * 1.5) * 0.93);
 }
-export function writeWav(file, opt) {
-  const x = synth(opt), b = Buffer.alloc(44 + x.length * 2);
+export function writeWav(file) {
+  const x = synth(), b = Buffer.alloc(44 + x.length * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + x.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(SR, 24); b.writeUInt32LE(SR * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(x.length * 2, 40);
   x.forEach((v, i) => b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2));
   fs.writeFileSync(file, b);

@@ -1,5 +1,5 @@
 // ドット絵の部品
-import { Art, sprite, BIG, K } from './ppu.mjs';
+import { Art, sprite, K } from './ppu.mjs';
 
 // ---------- 主人公（パーカーのハッカー） 1=黒 2=パーカー 3=肌 ----------
 export const HERO_PAL = [K, 0x13, 0x36];
@@ -414,4 +414,52 @@ export const cursor = sprite(`
 1111....
 11......
 `, [0x30]);
-export const LOGO = BIG;
+
+// ---------- お食事処 ロンドン（店の写真をもとにした正面。店の入る場所は 156×104） ----------
+// 看板の角ばった文字：ロ・ン・ド・ン。k=1 は店の上の大きい看板、k=0 は立て看板の小さい縦書き
+function rondon(k, c) {
+  const n = k ? 19 : 9, t = k ? 6 : 3, G = [];
+  const ro = new Art(k ? 18 : 9, n), dn = new Art(k ? 16 : 9, n), nn = () => { const a = new Art(k ? 17 : 9, n), w = a.w; a.rect(0, 0, w - t + (k ? 1 : 0), t, c).rect(w - t, k ? 4 : 2, t, n - (k ? 4 : 2), c).rect(0, n - t, w, t, c).px(w - 1, n - 1, -1); if (k) a.px(w - 2, n - 1, -1).px(w - 1, n - 2, -1); return a; };
+  ro.rect(0, 0, ro.w, n, c).rect(t, t, ro.w - 2 * t, n - 2 * t, -1).px(ro.w - 1, n - 1, -1); if (k) ro.px(ro.w - 2, n - 1, -1).px(ro.w - 1, n - 2, -1);
+  dn.rect(k ? 0 : 1, 0, t, n, c).rect(k ? 6 : 4, k ? 7 : 3, k ? 10 : 5, k ? 6 : 3, c); if (k) dn.rect(8, 1, 3, 4, c).rect(12, 1, 3, 4, c); else dn.rect(5, 0, 1, 2, c).rect(7, 0, 1, 2, c);
+  G.push(ro, nn(), dn, nn()); return G;
+}
+export function london() {
+  const m = new Art(156, 112), W = 0x30, BR = 0x08, RED = 0x16;
+  // 白い壁と赤れんが
+  m.rect(0, 0, 156, 37, W).rect(0, 34, 156, 3, 0x10).rect(0, 37, 156, 2, K);
+  m.rect(0, 39, 156, 65, 0x06); for (let y = 39; y < 104; y += 5) { m.rect(0, y + 4, 156, 1, 0x07); for (let x = (y % 2) * 6; x < 156; x += 12) m.rect(x, y, 1, 5, 0x07); }
+  m.rect(0, 39, 156, 3, 0x07);
+  // 左の照明が壁を照らす
+  m.ell(8, 9, 11, 9, 0x37).ell(8, 9, 7, 6, 0x38).rect(0, 6, 5, 6, 0x10).rect(0, 6, 5, 1, 0x00);
+  // お食事処 ロンドン（茶色の立体文字）
+  m.text('お食事処', 9, 13, 0x17).text('お食事処', 10, 13, BR);
+  let x = 44; for (const g of rondon(1, BR)) { m.draw(g, x - 1, 8, { mono: 0x27 }).draw(g, x, 9, { mono: 0x10 }).draw(g, x, 8); x += g.w + 2; }
+  // 垂れ幕「八幡浜ちゃんぽん」
+  m.rect(121, 0, 28, 46, 0x06).rect(147, 0, 2, 46, 0x28).rect(121, 0, 28, 1, 0x28).text('八幡浜', 123, 4, 0x28).text('ちゃん', 123, 14, 0x38).text('ぽん', 127, 23, 0x38);
+  m.ell(134, 40, 12, 7, W).ell(134, 40, 9, 5, 0x28).rect(128, 37, 5, 2, 0x2a).rect(135, 39, 5, 2, 0x2a).rect(133, 35, 4, 2, 0x25).rect(130, 41, 5, 1, W).rect(121, 46, 28, 1, K);
+  // 自動ドア（黒い枠・ガラス）
+  m.rect(60, 42, 50, 62, K).rect(62, 44, 46, 8, 0x38).rect(66, 46, 7, 2, W).rect(82, 46, 7, 2, W).rect(97, 46, 7, 2, W);
+  m.rect(62, 55, 13, 49, 0x37).rect(77, 55, 15, 49, 0x37).rect(94, 55, 14, 49, 0x37);
+  for (const [a, w] of [[62, 13], [77, 15], [94, 14]]) m.rect(a, 55, w, 14, W).rect(a, 96, w, 8, 0x10);
+  m.rect(60, 72, 34, 9, K); for (const a of [64, 80]) m.rect(a, 75, 2, 3, W).rect(a + 3, 75, 2, 3, W).rect(a + 6, 75, 2, 3, W).rect(a + 9, 75, 2, 3, W); // 黒い帯の店名
+  for (const a of [64, 79, 86]) m.rect(a, 84, 1, 14, 0x17).rect(a + 4, 84, 1, 14, 0x17).rect(a, 85, 5, 1, 0x27).rect(a, 91, 5, 2, 0x17); // いす
+  m.rect(96, 64, 11, 22, RED).rect(96, 64, 11, 2, 0x1a).ell(101.5, 74, 4.5, 3.5, W).ell(101.5, 74, 3, 2, 0x28).rect(98, 81, 7, 2, 0x38); // ポスター
+  // 食品サンプルの棚
+  m.rect(113, 50, 36, 44, K).rect(114, 51, 34, 42, 0x38).rect(113, 47, 36, 4, 0x17).rect(125, 51, 1, 42, K);
+  for (let r = 0; r < 4; r++) {
+    const y = 52 + r * 10; m.rect(114, y + 9, 34, 1, K).rect(127, y, 20, 1, W);
+    if (r === 0) { m.rect(116, y + 2, 3, 7, RED).rect(120, y + 1, 3, 4, 0x27).rect(129, y + 2, 2, 7, BR).rect(133, y + 2, 2, 7, 0x27).rect(137, y + 2, 2, 7, BR).ell(144, y + 6, 2.5, 3, 0x27).rect(143, y + 1, 3, 2, 0x28); continue; }
+    for (let k = 0; k < 4; k++) { const a = [119, 131, 138, 145][k]; m.ell(a, y + 6, 3.4, 2.6, W).ell(a, y + 6, 2.2, 1.4, [0x28, 0x2a, 0x27, 0x16][(k + r) % 4]).px(a + 2, y + 8, 0x29); }
+  }
+  m.rect(111, 94, 40, 2, 0x10).rect(128, 96, 5, 8, K);
+  // 植木
+  m.rect(41, 60, 1, 40, BR).rect(44, 56, 1, 44, BR).rect(47, 64, 1, 36, BR);
+  [[44, 48, 5], [38, 54, 6], [49, 56, 6], [43, 60, 7], [36, 66, 5], [51, 68, 5], [44, 72, 7], [38, 78, 5], [49, 80, 5]].forEach(([a, b, r], i) => { m.ell(a, b, r, r * 0.6, 0x0a).ell(a, b - 1, r - 1.5, r * 0.6 - 1, i % 2 ? 0x1a : 0x2a); for (let k = 0; k < 4; k++) m.px(a - r + 2 + k * 3, b + (k % 2), 0x0a); });
+  // 光る立て看板（白地に黒のロンドン、赤のお食事処）
+  m.rect(3, 38, 26, 66, K).rect(4, 39, 24, 2, 0x07).rect(5, 42, 22, 44, W); let y = 44; for (const g of rondon(0, K)) { m.draw(g, 6, y); y += 10; }
+  [...'お食事処'].forEach((ch, i) => m.text(ch, 18, 45 + i * 9, RED)); m.text('★', 12, 88, 0x28);
+  // 緑の玄関マット
+  m.rect(62, 105, 46, 5, 0x1c).rect(64, 107, 42, 1, 0x2c);
+  return m;
+}
